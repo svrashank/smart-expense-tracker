@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field
@@ -21,13 +22,20 @@ class UserCreate(BaseModel):
 
 class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
-
     id: int
     email: EmailStr
     name: str | None = None
+    fullname: str | None = None
+    created_at: datetime
+    updated_at: datetime
 
 
 class UserDelete(BaseModel):
     model_config = ConfigDict(extra="forbid")
-
     password: str
+
+
+class UserUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str | None = None
+    fullname: str | None = None

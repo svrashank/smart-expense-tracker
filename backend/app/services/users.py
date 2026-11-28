@@ -7,7 +7,7 @@ from app.core.exceptions import IncorrectPassword, UserAlreadyExists
 from app.core.security import hash_password, verify_password
 from app.crud import users as users_crud
 from app.models import User
-from app.schemas.users import UserCreate
+from app.schemas.users import UserCreate, UserUpdate
 
 
 async def signup(db: AsyncSession, data: UserCreate) -> User:
@@ -29,3 +29,13 @@ async def delete_account(db: AsyncSession, user: User, password: str) -> None:
         raise IncorrectPassword()
     await users_crud.delete(db, user.id)
     await db.commit()
+
+
+async def update_user(db: AsyncSession, user: User, user_update: UserUpdate) -> User:
+    user_update_dict = user_update.model_dump(exclude_unset=True)
+    await users_crud.update(db, user, **user_update_dict)
+    await db.commit()
+    # updated_at is set by the DB (onupdate=func.now()), so reload it here
+    # instead of letting UserOut trigger a lazy load, which async can't do.
+    await db.refresh(user)
+    return user

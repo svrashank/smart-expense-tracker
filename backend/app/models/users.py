@@ -22,7 +22,9 @@ class User(Base):
     age: Mapped[int | None] = mapped_column(Integer, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
     # passive_deletes=True: when a user is deleted, let Postgres delete their rows
     # (ondelete="CASCADE" on each foreign key) instead of SQLAlchemy loading them first.
     transactions: Mapped[list["Transaction"]] = relationship(
