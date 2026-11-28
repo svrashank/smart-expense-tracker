@@ -8,7 +8,9 @@ LOGOUT = "/api/v1/auth/logout"
 
 
 async def test_signup_creates_user(client: AsyncClient) -> None:
-    response = await client.post(SIGNUP, json={"email": "new@example.com", "password": "pw-12345"})
+    response = await client.post(
+        SIGNUP, json={"email": "new@example.com", "password": "pw-123qwwd1wd1wv2345"}
+    )
 
     assert response.status_code == 201
     body = response.json()
@@ -19,7 +21,9 @@ async def test_signup_creates_user(client: AsyncClient) -> None:
 
 
 async def test_signup_duplicate_email(client: AsyncClient, user: dict[str, str]) -> None:
-    response = await client.post(SIGNUP, json={"email": user["email"], "password": "other-pw"})
+    response = await client.post(
+        SIGNUP, json={"email": user["email"], "password": "other-123qwwd1wd1wv2345"}
+    )
 
     assert response.status_code == 409
     assert response.json()["code"] == "USER_EXISTS"

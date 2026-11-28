@@ -1,4 +1,4 @@
-import { Input, InputLabel, FormControl, Button, InputAdornment, IconButton, Typography, Box } from '@mui/material';
+import { Input, InputLabel, FormControl, Button, InputAdornment, IconButton, Typography, Box, FormHelperText } from '@mui/material';
 import MailOutlineIcon from '@mui/icons-material/MailOutline';
 import LockIcon from '@mui/icons-material/Lock';
 import { useState } from 'react';
@@ -39,6 +39,17 @@ function SignUp() {
 
     async function HandleSubmit(e: React.FormEvent<HTMLFormElement>) {
         e.preventDefault();
+        // Mirrors PasswordField in backend/app/schemas/users.py (12 chars min, 72 bytes max).
+        if (password.length < 12) {
+            setError('Password must be at least 12 characters');
+            setSuccess(null);
+            return;
+        }
+        if (new TextEncoder().encode(password).length > 72) {
+            setError('Max Length exceeded');
+            setSuccess(null);
+            return;
+        }
         if (!matchPassword()){
             setError('Passwords do not match');
             setSuccess(null);
@@ -105,6 +116,7 @@ function SignUp() {
               }
               onChange={HandlePasswordChange}
             />
+            <FormHelperText>At least 12 characters</FormHelperText>
           </FormControl>
 
           <FormControl fullWidth variant="standard" sx={authFieldSx}>
