@@ -15,6 +15,7 @@ export interface User {
   name: string | null;
   fullname: string | null;
   created_at: string;
+  updated_at: string;
 }
 
 export type UserUpdate = Pick<User, "name" | "fullname">;

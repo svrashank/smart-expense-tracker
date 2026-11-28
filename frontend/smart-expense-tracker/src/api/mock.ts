@@ -31,6 +31,7 @@ export const user: User = {
   name: "Vrashank",
   fullname: null,
   created_at: "2025-07-21T10:00:00+05:30",
+  updated_at: "2025-07-21T10:00:00+05:30",
 };
 
 export const categories: Category[] = [

@@ -80,15 +80,18 @@ function accountBalance(account: (typeof db.accounts)[number]): Account {
 // ---------------- Auth & user ----------------
 
 // GET /api/v1/users/me (B-12)
-export const getMe = (): Promise<User> => respond(db.user);
+export async function getMe(): Promise<User> {
+  const { data } = await http.get<User>("/users/me");
+  return data;
+}
 
 // PATCH /api/v1/users/me (B-12)
 export async function updateMe(input: UserUpdate): Promise<User> {
-  Object.assign(db.user, input);
-  return respond(db.user);
+  const { data } = await http.patch<User>("/users/me", input);
+  return data;
 }
 
-// POST /api/v1/users/me/password (B-14)
+// POST /api/v1/users/me/password (B-12)
 export async function changePassword(current: string, next: string): Promise<void> {
   if (!current) return fail("Enter your current password.");
   if (next.length < 8) return fail("New password must be at least 8 characters.");
