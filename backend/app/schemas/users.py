@@ -1,9 +1,22 @@
-from pydantic import BaseModel, ConfigDict, EmailStr
+from typing import Annotated
+
+from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field
+
+
+def validate_max_length(password: str):
+    if len((password).encode("utf-8")) > 72:
+        raise ValueError("Max Length exceeded")
+    return password
+
+
+PasswordField = Annotated[
+    str, Field(min_length=12, max_length=72), AfterValidator(validate_max_length)
+]
 
 
 class UserCreate(BaseModel):
     email: EmailStr
-    password: str
+    password: PasswordField
 
 
 class UserOut(BaseModel):
