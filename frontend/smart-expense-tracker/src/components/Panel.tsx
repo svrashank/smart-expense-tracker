@@ -50,7 +50,13 @@ export default function Panel({
               sx={{
                 background: "none",
                 border: "none",
-                p: 0,
+                // A 40px-tall tap target; the negative margins keep the text where it was.
+                minHeight: 40,
+                display: "inline-flex",
+                alignItems: "center",
+                px: 1,
+                mx: -1,
+                my: -1.25,
                 cursor: "pointer",
                 whiteSpace: "nowrap",
                 fontFamily: "inherit",
