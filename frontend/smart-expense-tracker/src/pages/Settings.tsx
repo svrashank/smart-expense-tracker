@@ -14,6 +14,7 @@ import { ErrorNotice } from "../components/LoadState";
 import { SkeletonRows } from "../components/Skeletons";
 import { Reveal, TransitionGroup } from "../components/motion";
 import FinancialProfileTab from "../components/advice/FinancialProfileTab";
+import AppearancePanel from "../components/AppearancePanel";
 import { tabsSx } from "../components/styles";
 import { changePassword, createCategory, deleteCategory, deleteMe, listCategories, logout, updateCategory, updateMe } from "../api";
 import { ApiError, errorMessage } from "../api/errors";
@@ -66,26 +67,31 @@ function FormError({ error }: { error: string | null }) {
 function ProfileTab() {
   const { user } = useUser();
   return (
-    <Reveal>
-      {user ? (
-        <ProfileForm key={user.id} user={user} />
-      ) : (
-        <Panel title="Profile" sx={{ maxWidth: 640 }}>
-          <Stack direction="row" alignItems="center" gap={2} mb={3}>
-            <Skeleton variant="circular" width={56} height={56} />
-            <Box flex={1}>
-              <Skeleton variant="rounded" width={140} height={16} />
-              <Skeleton variant="rounded" width={180} height={12} sx={{ mt: 1 }} />
-            </Box>
-          </Stack>
-          <Stack spacing={2.25}>
-            {[1, 2, 3].map((i) => (
-              <Skeleton key={i} variant="rounded" height={56} />
-            ))}
-          </Stack>
-        </Panel>
-      )}
-    </Reveal>
+    <Stack spacing={3}>
+      <Reveal>
+        {user ? (
+          <ProfileForm key={user.id} user={user} />
+        ) : (
+          <Panel title="Profile" sx={{ maxWidth: 640 }}>
+            <Stack direction="row" alignItems="center" gap={2} mb={3}>
+              <Skeleton variant="circular" width={56} height={56} />
+              <Box flex={1}>
+                <Skeleton variant="rounded" width={140} height={16} />
+                <Skeleton variant="rounded" width={180} height={12} sx={{ mt: 1 }} />
+              </Box>
+            </Stack>
+            <Stack spacing={2.25}>
+              {[1, 2, 3].map((i) => (
+                <Skeleton key={i} variant="rounded" height={56} />
+              ))}
+            </Stack>
+          </Panel>
+        )}
+      </Reveal>
+      <Reveal index={1}>
+        <AppearancePanel />
+      </Reveal>
+    </Stack>
   );
 }
 
@@ -422,7 +428,7 @@ export default function Settings() {
 
   return (
     <>
-      <PageHeader title="Settings" subtitle="Your profile, financial details, password and categories." />
+      <PageHeader title="Settings" subtitle="Your profile and appearance, financial details, password and categories." />
       <Tabs
         value={tab}
         onChange={(_, v: TabKey) => setParams(v === "profile" ? {} : { tab: v }, { replace: true })}

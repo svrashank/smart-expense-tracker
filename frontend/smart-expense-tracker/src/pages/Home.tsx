@@ -344,8 +344,9 @@ export default function Home() {
                           tick={{ fill: COLORS.muted, fontSize: 11.5, fontFamily: FONT_MONO }}
                         />
                         <ChartTooltip
+                          cursor={{ stroke: COLORS.faint, strokeWidth: 1 }}
                           formatter={(v) => formatINR(Number(v))}
-                          contentStyle={{ borderRadius: 4, border: `1px solid ${COLORS.border}`, boxShadow: "none", fontFamily: FONT_MONO, fontSize: 12.5 }}
+                          contentStyle={{ background: COLORS.surface, borderRadius: 4, border: `1px solid ${COLORS.border}`, boxShadow: "none", fontFamily: FONT_MONO, fontSize: 12.5 }}
                           labelStyle={{ fontFamily: FONT_SERIF, color: COLORS.ink }}
                         />
                         <Area type="monotone" dataKey="income" name="Income" stroke={COLORS.accent} strokeWidth={2} fill="url(#colorInc)" {...chartMotion} />

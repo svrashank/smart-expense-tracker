@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Button, Slide, Snackbar, SnackbarContent, type SlideProps } from "@mui/material";
 import { ToastContext, type ToastOptions } from "../context/toast";
-import { COLORS } from "../theme";
+import { COLORS, tint } from "../theme";
 import { DURATION, transition } from "../lib/motion";
 
 interface Toast extends ToastOptions {
@@ -74,7 +74,7 @@ export default function ToastProvider({ children }: { children: ReactNode }) {
             background: error ? COLORS.negative : COLORS.ink,
             color: COLORS.surface,
             borderRadius: "4px",
-            boxShadow: "0 6px 20px rgba(43,38,32,0.18)",
+            boxShadow: `0 6px 20px ${tint(COLORS.shadow, 0.18)}`,
             fontSize: 14,
             fontWeight: 500,
             minWidth: { sm: 280 },

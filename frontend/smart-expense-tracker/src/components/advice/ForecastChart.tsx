@@ -55,7 +55,7 @@ function buildRows(f: MonthForecast) {
 
 function LegendKey({ label, dashed = false, band = false }: { label: string; dashed?: boolean; band?: boolean }) {
   const swatch = band
-    ? { height: 8, background: COLORS.border, opacity: 0.6 }
+    ? { height: 8, background: COLORS.fillSubtle }
     : dashed
       ? { height: 2, backgroundImage: `linear-gradient(to right, ${COLORS.ink} 50%, transparent 50%)`, backgroundSize: "6px 2px" }
       : { height: 2, background: COLORS.ink };
@@ -188,8 +188,8 @@ export default function ForecastChart({ forecast, height }: { forecast: MonthFor
               dataKey="band"
               name="Likely range"
               stroke="none"
-              fill={COLORS.border}
-              fillOpacity={0.6}
+              fill={COLORS.fillSubtle}
+              fillOpacity={1}
               activeDot={false}
               {...motion}
             />

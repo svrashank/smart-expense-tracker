@@ -1,12 +1,20 @@
 import { createTheme } from "@mui/material/styles";
 import { DURATION, EASE } from "./lib/motion";
 
-export const COLORS = {
+// ---------------- Colour tokens (light + dark) ----------------
+// Each scheme has its own values. Components never see them directly: COLORS,
+// CATEGORY_PALETTE and OTHER_COLOR hold `var(--cs-…)` references, so the whole
+// app switches when MUI sets <html data-color-scheme="dark">. The variables
+// themselves are declared once, by `colorSchemeStyles` below (applied in main.tsx).
+// Every pair was contrast-checked (text 4.5:1, marks 3:1); see docs/DESIGN.md §1.
+
+const LIGHT = {
   bg: "#FAF7F2",
   surface: "#FFFFFF",
   border: "#E7E0D4",
+  fillSubtle: "#F1ECE5", // quiet areas like the forecast range (= border at 60% on white)
   ink: "#2B2620",
-  muted: "#7A7266",
+  muted: "#787064", // nudged from #7A7266 so it clears 4.5:1 on bg too
   faint: "#B3AA9C",
   accent: "#3F6C51",
   accentSoft: "#EBF0EC",
@@ -14,40 +22,92 @@ export const COLORS = {
   negativeSoft: "#F6E9E5",
   warning: "#B7791F",
   warningSoft: "#F7EEDD",
+  shadow: "#2B2620", // used through tint(), e.g. tint(COLORS.shadow, 0.12)
+};
+
+type ColorToken = keyof typeof LIGHT;
+
+// Warm charcoal, not inverted: the same hues, stepped for a dark surface.
+const DARK: Record<ColorToken, string> = {
+  bg: "#1A1816",
+  surface: "#24211D",
+  border: "#3A352E",
+  fillSubtle: "#3D3830",
+  ink: "#EEE8DE",
+  muted: "#A9A093",
+  faint: "#7C7468",
+  accent: "#7DB892",
+  accentSoft: "#21302A",
+  negative: "#EC8B74",
+  negativeSoft: "#3B2520",
+  warning: "#E2AC52",
+  warningSoft: "#382C18",
+  shadow: "#000000",
 };
 
 // Categorical hues for expense categories and asset types, assigned in this
-// fixed order and never cycled. Validated (chroma, colour-blind separation,
-// contrast on white) with the dataviz palette validator; re-run it before
-// changing or reordering any of these.
-export const CATEGORY_PALETTE = [
-  "#2F72B8",
-  "#B87A0C",
-  "#0F8C7E",
-  "#5B52C8",
-  "#A3488A",
-  "#6E9020",
-  "#D6507E",
-  "#9A6A2A",
-];
+// fixed order and never cycled. Both columns were validated with the dataviz
+// palette validator (lightness band, chroma, colour-blind and normal-vision
+// separation, contrast on the card surface): light on #FFFFFF, dark on #24211D.
+// Dark is the same hue per slot, lighter, keeping the slots' relative lightness.
+// Re-run the validator before changing or reordering any of these.
+const CATEGORIES_LIGHT = ["#2F72B8", "#B87A0C", "#0F8C7E", "#5B52C8", "#A3488A", "#6E9020", "#D6507E", "#9A6A2A"];
+const CATEGORIES_DARK = ["#3287DE", "#CB810F", "#059F8A", "#5F5FE4", "#C14E9A", "#7E9D11", "#F15D91", "#B07205"];
 
 // Anything past the 8th slot folds into this neutral instead of a new hue.
-export const OTHER_COLOR = "#A39A8C";
+const OTHER_LIGHT = "#A39A8C";
+const OTHER_DARK = "#8A8275";
+
+const varName = (token: string) => `--cs-${token.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
+
+export const COLORS = Object.fromEntries((Object.keys(LIGHT) as ColorToken[]).map((t) => [t, `var(${varName(t)})`])) as Record<ColorToken, string>;
+export const CATEGORY_PALETTE = CATEGORIES_LIGHT.map((_, i) => `var(--cs-cat-${i + 1})`);
+export const OTHER_COLOR = "var(--cs-other)";
+
+// A token at partial opacity, e.g. tint(COLORS.accent, 0.5). Works on the CSS
+// variables above (MUI's alpha() needs a literal colour, so don't use it on them).
+export const tint = (color: string, amount: number) => `color-mix(in srgb, ${color} ${Math.round(amount * 100)}%, transparent)`;
+
+function schemeVars(tokens: Record<ColorToken, string>, categories: string[], other: string) {
+  return {
+    ...Object.fromEntries(Object.entries(tokens).map(([t, value]) => [varName(t), value])),
+    ...Object.fromEntries(categories.map((value, i) => [`--cs-cat-${i + 1}`, value])),
+    "--cs-other": other,
+  };
+}
+
+// Declares every --cs-* variable per scheme. `color-scheme` makes native bits
+// (scrollbars, date pickers, autofill) match.
+export const colorSchemeStyles = {
+  ':root, [data-color-scheme="light"]': { ...schemeVars(LIGHT, CATEGORIES_LIGHT, OTHER_LIGHT), colorScheme: "light" },
+  '[data-color-scheme="dark"]': { ...schemeVars(DARK, CATEGORIES_DARK, OTHER_DARK), colorScheme: "dark" },
+};
+
+// MUI computes hover/disabled shades from these, so they need literal colours.
+const muiPalette = (t: Record<ColorToken, string>) => ({
+  primary: { main: t.accent, contrastText: t.surface },
+  secondary: { main: t.ink, contrastText: t.bg },
+  error: { main: t.negative },
+  warning: { main: t.warning },
+  success: { main: t.accent },
+  text: { primary: t.ink, secondary: t.muted },
+  divider: t.border,
+  background: { default: t.bg, paper: t.surface },
+});
 
 export const FONT_SERIF = "'Fraunces', Georgia, serif";
 export const FONT_SANS = "'Inter', system-ui, sans-serif";
 export const FONT_MONO = "'IBM Plex Mono', ui-monospace, monospace";
 
+// The user's choice (system / light / dark) is stored under MODE_STORAGE_KEY by
+// MUI's ThemeProvider. index.html reads the same key before the first paint.
+export const MODE_STORAGE_KEY = "cs-mode";
+
 export const muiTheme = createTheme({
-  palette: {
-    primary: { main: COLORS.accent, contrastText: COLORS.surface },
-    secondary: { main: COLORS.ink, contrastText: COLORS.bg },
-    error: { main: COLORS.negative },
-    warning: { main: COLORS.warning },
-    success: { main: COLORS.accent },
-    text: { primary: COLORS.ink, secondary: COLORS.muted },
-    divider: COLORS.border,
-    background: { default: COLORS.bg, paper: COLORS.surface },
+  cssVariables: { colorSchemeSelector: "data-color-scheme" },
+  colorSchemes: {
+    light: { palette: muiPalette(LIGHT) },
+    dark: { palette: muiPalette(DARK) },
   },
   typography: {
     fontFamily: FONT_SANS,
@@ -76,7 +136,7 @@ export const muiTheme = createTheme({
   components: {
     MuiSkeleton: {
       defaultProps: { animation: "pulse" },
-      styleOverrides: { root: { backgroundColor: `${COLORS.border}99` }, rounded: { borderRadius: 4 } },
+      styleOverrides: { root: { backgroundColor: tint(COLORS.border, 0.6) }, rounded: { borderRadius: 4 } },
     },
     MuiButton: {
       defaultProps: { disableElevation: true },
@@ -105,7 +165,7 @@ export const muiTheme = createTheme({
         paper: {
           borderRadius: 6,
           border: `1px solid ${COLORS.border}`,
-          boxShadow: "0 12px 40px rgba(43,38,32,0.12)",
+          boxShadow: `0 12px 40px ${tint(COLORS.shadow, 0.12)}`,
           animation: `cs-lift ${DURATION.base}ms ${EASE.standard} both`,
         },
         paperFullScreen: { borderRadius: 0, border: "none", animation: "none" },
@@ -125,7 +185,7 @@ export const muiTheme = createTheme({
     },
     MuiMenu: {
       styleOverrides: {
-        paper: { border: `1px solid ${COLORS.border}`, boxShadow: "0 6px 20px rgba(43,38,32,0.08)" },
+        paper: { border: `1px solid ${COLORS.border}`, boxShadow: `0 6px 20px ${tint(COLORS.shadow, 0.08)}` },
       },
     },
     MuiMenuItem: {

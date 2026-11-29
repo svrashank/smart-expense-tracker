@@ -3,7 +3,7 @@ import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
 import { useToastLift } from "../../context/toast";
 import { DURATION } from "../../lib/motion";
-import { COLORS, FONT_MONO } from "../../theme";
+import { COLORS, FONT_MONO, tint } from "../../theme";
 
 const SIDEBAR_WIDTH = 224; // DashboardLayout's sidebar, so the bar sits over the content column
 const BAR_HEIGHT = 56;
@@ -15,7 +15,7 @@ const barButton = {
   minWidth: 0,
   px: { xs: 1, sm: 1.5 },
   whiteSpace: "nowrap",
-  "&:hover": { background: "rgba(255,255,255,0.08)" },
+  "&:hover": { background: tint(COLORS.bg, 0.12) }, // the bar is ink, so mix in bg
   "&.Mui-disabled": { color: COLORS.faint },
 } as const;
 
@@ -60,7 +60,7 @@ export default function BulkBar({
                 borderRadius: "6px",
                 background: COLORS.ink,
                 color: COLORS.bg,
-                boxShadow: "0 10px 30px rgba(43,38,32,0.22)",
+                boxShadow: `0 10px 30px ${tint(COLORS.shadow, 0.22)}`,
               }}
             >
               <Typography fontSize={14} fontWeight={600} sx={{ whiteSpace: "nowrap", mr: { xs: 0.5, sm: 1.5 } }}>
