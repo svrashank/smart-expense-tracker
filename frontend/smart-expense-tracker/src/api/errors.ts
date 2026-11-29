@@ -21,3 +21,16 @@ export function errorMessage(error: unknown): string {
   }
   return "Something went wrong. Please try again.";
 }
+
+// Seconds until a 429 block ends, read from the `Retry-After` header (the backend
+// exposes it through CORS). The header may be seconds or an HTTP date. Returns
+// null when the error isn't a 429 or the header is missing or unreadable.
+export function retryAfterSeconds(error: unknown): number | null {
+  if (!axios.isAxiosError(error) || error.response?.status !== 429) return null;
+  const raw = error.response.headers?.["retry-after"];
+  if (raw == null) return null;
+  const seconds = Number(raw);
+  if (Number.isFinite(seconds)) return Math.max(0, Math.ceil(seconds));
+  const date = Date.parse(String(raw));
+  return Number.isNaN(date) ? null : Math.max(0, Math.ceil((date - Date.now()) / 1000));
+}
