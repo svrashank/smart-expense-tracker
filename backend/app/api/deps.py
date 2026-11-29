@@ -3,12 +3,14 @@
 from collections.abc import AsyncGenerator
 from typing import Annotated
 
+import redis.asyncio as redis
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.cookies import AuthCookie
 from app.core.database import async_session
 from app.core.exceptions import NotAuthenticated
+from app.core.redis import redis_client
 from app.models import User
 from app.services import auth as auth_service
 
@@ -31,3 +33,10 @@ async def get_current_user(db: SessionDep, token: AuthCookie = None) -> User:
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+async def get_redis() -> redis.Redis:
+    return redis_client
+
+
+RedisDep = Annotated[redis.Redis, Depends(get_redis)]
