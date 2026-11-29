@@ -1,12 +1,14 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography, useMediaQuery, useTheme } from "@mui/material";
+import { Box, Button, Collapse, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography, useMediaQuery, useTheme } from "@mui/material";
 import { ErrorNotice } from "./LoadState";
+import DialogSlideUp from "./motion/DialogSlideUp";
 import { errorMessage } from "../api/errors";
 import { COLORS } from "../theme";
 
 // Dialog shell for every create/edit form. `onSubmit` may throw (an ApiError for
-// validation, or whatever the API call rejects with) and the message is shown
-// above the fields; on success the dialog closes itself.
+// validation, or whatever the API call rejects with) and the message slides open
+// above the fields; on success the dialog closes itself. Full-screen sheets on
+// phones slide up; on larger screens the dialog fades and settles in.
 export default function FormDialog({
   open,
   title,
@@ -29,12 +31,12 @@ export default function FormDialog({
   const theme = useTheme();
   const fullScreen = useMediaQuery(theme.breakpoints.down("sm"));
   const [submitting, setSubmitting] = useState(false);
+  // Kept while a retry is in flight, so the notice doesn't collapse and reopen.
   const [error, setError] = useState<string | null>(null);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setSubmitting(true);
-    setError(null);
     try {
       await onSubmit();
       onClose();
@@ -52,6 +54,7 @@ export default function FormDialog({
       fullWidth
       maxWidth="xs"
       fullScreen={fullScreen}
+      slots={{ transition: fullScreen ? DialogSlideUp : undefined }}
       slotProps={{ transition: { onExited: () => setError(null) } }}
     >
       <form onSubmit={handleSubmit} noValidate>
@@ -62,11 +65,11 @@ export default function FormDialog({
               {subtitle}
             </Typography>
           )}
-          {error && (
+          <Collapse in={Boolean(error)} unmountOnExit>
             <Box mb={2}>
-              <ErrorNotice message={error} />
+              <ErrorNotice message={error ?? ""} />
             </Box>
-          )}
+          </Collapse>
           <Stack spacing={2.25} pt={1}>
             {children}
           </Stack>

@@ -1,10 +1,12 @@
 import { useState, type ReactNode } from "react";
-import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from "@mui/material";
+import { Box, Button, Collapse, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from "@mui/material";
 import { ErrorNotice } from "./LoadState";
 import { errorMessage } from "../api/errors";
 import { COLORS } from "../theme";
+import { DURATION, transition } from "../lib/motion";
 
-// Confirmation for destructive actions. Closes itself once `onConfirm` resolves.
+// Confirmation for destructive actions that can't be undone. Closes itself once
+// `onConfirm` resolves; a failure slides open an error above the message.
 export default function ConfirmDialog({
   open,
   title,
@@ -27,7 +29,6 @@ export default function ConfirmDialog({
 
   async function confirm() {
     setBusy(true);
-    setError(null);
     try {
       await onConfirm();
       onClose();
@@ -48,11 +49,11 @@ export default function ConfirmDialog({
     >
       <DialogTitle>{title}</DialogTitle>
       <DialogContent>
-        {error && (
+        <Collapse in={Boolean(error)} unmountOnExit>
           <Box mb={2}>
-            <ErrorNotice message={error} />
+            <ErrorNotice message={error ?? ""} />
           </Box>
-        )}
+        </Collapse>
         <Typography variant="body2" color={COLORS.muted}>
           {message}
         </Typography>
@@ -66,7 +67,12 @@ export default function ConfirmDialog({
           variant="contained"
           onClick={confirm}
           disabled={busy}
-          sx={{ background: COLORS.negative, color: COLORS.surface, "&:hover": { background: "#8C3624" } }}
+          sx={{
+            background: COLORS.negative,
+            color: COLORS.surface,
+            transition: transition("opacity", DURATION.instant),
+            "&:hover": { background: COLORS.negative, opacity: 0.88 },
+          }}
         >
           {busy ? "Working…" : confirmLabel}
         </Button>

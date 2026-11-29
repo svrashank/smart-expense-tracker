@@ -46,6 +46,8 @@ export const categories: Category[] = [
   { id: 9, name: "Salary", type: "income", necessity: null, is_system: true },
   { id: 10, name: "Freelance", type: "income", necessity: null, is_system: false },
   { id: 11, name: "Interest", type: "income", necessity: null, is_system: true },
+  // Added last so the categories above keep their palette slots.
+  { id: 12, name: "Fees & Charges", type: "expense", necessity: "medium", is_system: true },
 ];
 
 export const accounts: StoredAccount[] = [
@@ -85,6 +87,7 @@ function generateTransactions(): Transaction[] {
       date: d.toISOString(),
       mode_of_purchase: opts.mode_of_purchase ?? null,
       note: opts.note ?? null,
+      import_id: null,
     });
   };
 
@@ -98,7 +101,8 @@ function generateTransactions(): Transaction[] {
     add(m, 15, 5, "ACT Fibernet", 999, { mode_of_purchase: "online" });
     add(m, 20, 5, "Jio", 599, { mode_of_purchase: "online" });
     add(m, 5, 7, "Netflix", 649, { mode_of_purchase: "online" });
-    add(m, 12, 7, "Spotify", 119, { mode_of_purchase: "online" });
+    // Spotify raised its price two months ago (an insight looks for this).
+    add(m, 12, 7, "Spotify", m >= -2 ? 139 : 119, { mode_of_purchase: "online" });
     add(m, 2, 8, "cult.fit", 1500, { mode_of_purchase: "online" });
 
     for (const day of [4, 11, 18, 25]) {
@@ -131,17 +135,50 @@ function generateTransactions(): Transaction[] {
   return rows.map((r, i) => ({ ...r, id: i + 1 }));
 }
 
-export const transactions: Transaction[] = generateTransactions();
+// Rows the insight rules look for: bank charges, one month of card interest and a
+// food-delivery habit growing over the last two months. They use their own random
+// stream and come after the rows above, so those keep their ids and amounts.
+function generateInsightExtras(firstId: number): Transaction[] {
+  const r = mulberry32(20261129);
+  const within = (min: number, max: number) => Math.round(min + r() * (max - min));
+  const rows: Omit<Transaction, "id">[] = [];
+  const add = (monthOffset: number, day: number, category_id: number, description: string, amount: number, account_id: number, note: string | null = null) => {
+    const d = monthsFromNow(monthOffset, day);
+    if (d.getMonth() !== (now.getMonth() + monthOffset + 120) % 12) return;
+    d.setHours(within(9, 21), within(0, 59));
+    if (d > now) return;
+    rows.push({ type: "expense", amount, description, category_id, account_id, date: d.toISOString(), mode_of_purchase: "online", note, import_id: null });
+  };
+
+  add(-5, 30, 12, "SMS alert charges", 17.7, 1, "Quarterly, incl. GST");
+  add(-2, 30, 12, "SMS alert charges", 17.7, 1, "Quarterly, incl. GST");
+  add(-4, 7, 12, "Debit card annual fee", 590, 1, "₹500 + GST");
+  add(-3, 18, 12, "ATM withdrawal charges", 23.6, 1, "Over the free limit");
+  add(-1, 14, 12, "Finance charges", 2140, 4, "Interest on the unpaid card balance");
+
+  for (let i = 0; i < 4; i++) add(-1, within(3, 28), 1, r() < 0.5 ? "Swiggy" : "Zomato", within(24, 60) * 10, r() < 0.5 ? 4 : 1);
+  const today = now.getDate();
+  for (let i = 0; i < 13; i++) add(0, within(1, Math.max(1, today)), 1, r() < 0.55 ? "Swiggy" : "Zomato", within(24, 65) * 10, r() < 0.5 ? 4 : 1);
+
+  rows.sort((a, b) => a.date.localeCompare(b.date));
+  return rows.map((row, i) => ({ ...row, id: firstId + i }));
+}
+
+const baseTransactions = generateTransactions();
+export const transactions: Transaction[] = [...baseTransactions, ...generateInsightExtras(baseTransactions.length + 1)];
 
 export const budgets: StoredBudget[] = [-1, 0].flatMap((offset, i) => {
   const d = monthsFromNow(offset, 1);
+  // Tuned so this month shows a realistic mix against the seeded spend: Food &
+  // Dining clearly over (the food-delivery story in Insights), Groceries and
+  // Transport near their limits, the rest on track.
   const limits: [number, number][] = [
-    [1, 8000],
-    [2, 10000],
-    [3, 4000],
-    [4, 5000],
-    [5, 4000],
-    [7, 1500],
+    [1, 9000],
+    [2, 12000],
+    [3, 7000],
+    [4, 8000],
+    [5, 6000],
+    [7, 2500],
   ];
   return limits.map(([category_id, amount], j) => ({
     id: i * limits.length + j + 1,
@@ -193,14 +230,25 @@ export const goals: Goal[] = [
 
 const updated = monthsFromNow(0, Math.max(1, now.getDate() - 2)).toISOString();
 
+// A realistic Indian portfolio: index + active funds (two on regular plans), a few
+// large-cap stocks, gold, a liquid fund, an FD and PPF. Mutual funds look as if they
+// came from a CAS import; the rest were added by hand.
+const manual = { source: "manual" as const, isin: null };
+const fromCas = { source: "import" as const };
+
 export const holdings: Holding[] = [
-  { id: 1, name: "UTI Nifty 50 Index Fund", symbol: null, asset_type: "mutual_fund", units: 1520.4, avg_buy_price: 142.3, current_price: 161.8, updated_at: updated },
-  { id: 2, name: "Parag Parikh Flexi Cap", symbol: null, asset_type: "mutual_fund", units: 820.5, avg_buy_price: 68.2, current_price: 84.9, updated_at: updated },
-  { id: 3, name: "Reliance Industries", symbol: "RELIANCE", asset_type: "stock", units: 25, avg_buy_price: 2480, current_price: 2912, updated_at: updated },
-  { id: 4, name: "Infosys", symbol: "INFY", asset_type: "stock", units: 40, avg_buy_price: 1610, current_price: 1488, updated_at: updated },
-  { id: 5, name: "HDFC Bank", symbol: "HDFCBANK", asset_type: "stock", units: 30, avg_buy_price: 1540, current_price: 1702, updated_at: updated },
-  { id: 6, name: "Nippon India Gold BeES", symbol: "GOLDBEES", asset_type: "etf", units: 300, avg_buy_price: 52.1, current_price: 71.4, updated_at: updated },
-  { id: 7, name: "SBI Fixed Deposit", symbol: null, asset_type: "fixed_deposit", units: 1, avg_buy_price: 100000, current_price: 104250, updated_at: updated },
+  { id: 1, name: "UTI Nifty 50 Index Fund", symbol: null, ...fromCas, isin: "INF789F01XA0", asset_type: "mutual_fund", asset_class: "equity", sub_category: "Index", platform: "Kuvera", plan: "direct", units: 1520.4, avg_buy_price: 142.3, current_price: 161.8, xirr: 12.4, updated_at: updated },
+  { id: 2, name: "Parag Parikh Flexi Cap Fund", symbol: null, ...fromCas, isin: "INF879O01027", asset_type: "mutual_fund", asset_class: "equity", sub_category: "Flexi Cap", platform: "Groww", plan: "direct", units: 820.5, avg_buy_price: 68.2, current_price: 84.9, xirr: 16.8, updated_at: updated },
+  { id: 8, name: "HDFC Mid-Cap Opportunities Fund", symbol: null, ...fromCas, isin: "INF179K01CR2", asset_type: "mutual_fund", asset_class: "equity", sub_category: "Mid Cap", platform: "HDFC Bank", plan: "regular", units: 410, avg_buy_price: 142.1, current_price: 178.4, xirr: 19.2, updated_at: updated },
+  { id: 9, name: "Axis Small Cap Fund", symbol: null, ...fromCas, isin: "INF846K01K35", asset_type: "mutual_fund", asset_class: "equity", sub_category: "Small Cap", platform: "Groww", plan: "direct", units: 600, avg_buy_price: 82.4, current_price: 98.6, xirr: 14.1, updated_at: updated },
+  { id: 10, name: "ICICI Prudential Equity & Debt Fund", symbol: null, ...fromCas, isin: "INF109K01Y72", asset_type: "mutual_fund", asset_class: "hybrid", sub_category: "Aggressive Hybrid", platform: "HDFC Bank", plan: "regular", units: 300, avg_buy_price: 290.5, current_price: 352.2, xirr: 15.6, updated_at: updated },
+  { id: 11, name: "ICICI Prudential Liquid Fund", symbol: null, ...fromCas, isin: "INF109K01VQ1", asset_type: "mutual_fund", asset_class: "debt", sub_category: "Liquid", platform: "Kuvera", plan: "direct", units: 120, avg_buy_price: 352.1, current_price: 361.4, xirr: 6.9, updated_at: updated },
+  { id: 3, name: "Reliance Industries", symbol: "RELIANCE", ...manual, asset_type: "stock", asset_class: "equity", sub_category: "Large Cap", platform: "Zerodha", plan: null, units: 25, avg_buy_price: 2480, current_price: 2912, xirr: null, updated_at: updated },
+  { id: 4, name: "Infosys", symbol: "INFY", ...manual, asset_type: "stock", asset_class: "equity", sub_category: "Large Cap", platform: "Zerodha", plan: null, units: 40, avg_buy_price: 1610, current_price: 1488, xirr: null, updated_at: updated },
+  { id: 5, name: "HDFC Bank", symbol: "HDFCBANK", ...manual, asset_type: "stock", asset_class: "equity", sub_category: "Large Cap", platform: "Zerodha", plan: null, units: 30, avg_buy_price: 1540, current_price: 1702, xirr: null, updated_at: updated },
+  { id: 6, name: "Nippon India Gold BeES", symbol: "GOLDBEES", ...manual, asset_type: "etf", asset_class: "gold", sub_category: "Gold ETF", platform: "Zerodha", plan: null, units: 300, avg_buy_price: 52.1, current_price: 71.4, xirr: null, updated_at: updated },
+  { id: 7, name: "SBI Fixed Deposit", symbol: null, ...manual, asset_type: "fixed_deposit", asset_class: "debt", sub_category: "Fixed Deposit", platform: "SBI", plan: null, units: 1, avg_buy_price: 100000, current_price: 104250, xirr: null, updated_at: updated },
+  { id: 12, name: "Public Provident Fund", symbol: null, ...manual, asset_type: "other", asset_class: "debt", sub_category: "PPF", platform: "SBI", plan: null, units: 1, avg_buy_price: 150000, current_price: 168400, xirr: null, updated_at: updated },
 ];
 
 let lastId = 1000;

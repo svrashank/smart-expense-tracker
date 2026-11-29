@@ -1,4 +1,5 @@
 import { createTheme } from "@mui/material/styles";
+import { DURATION, EASE } from "./lib/motion";
 
 export const COLORS = {
   bg: "#FAF7F2",
@@ -53,7 +54,30 @@ export const muiTheme = createTheme({
     button: { textTransform: "none", fontWeight: 600 },
   },
   shape: { borderRadius: 4 },
+  // Same durations and curve as src/lib/motion.ts, so MUI's Collapse, Fade,
+  // dialogs and menus move like everything else.
+  transitions: {
+    duration: {
+      shortest: DURATION.instant,
+      shorter: DURATION.fast,
+      short: 200,
+      standard: DURATION.base,
+      complex: 320,
+      enteringScreen: DURATION.base,
+      leavingScreen: DURATION.fast,
+    },
+    easing: {
+      easeOut: EASE.standard,
+      easeInOut: "cubic-bezier(0.4, 0, 0.2, 1)",
+      easeIn: EASE.exit,
+      sharp: "cubic-bezier(0.4, 0, 0.6, 1)",
+    },
+  },
   components: {
+    MuiSkeleton: {
+      defaultProps: { animation: "pulse" },
+      styleOverrides: { root: { backgroundColor: `${COLORS.border}99` }, rounded: { borderRadius: 4 } },
+    },
     MuiButton: {
       defaultProps: { disableElevation: true },
       styleOverrides: {
@@ -76,7 +100,24 @@ export const muiTheme = createTheme({
     },
     MuiDialog: {
       styleOverrides: {
-        paper: { borderRadius: 6, border: `1px solid ${COLORS.border}`, boxShadow: "0 12px 40px rgba(43,38,32,0.12)" },
+        // The paper settles into place (cs-lift in index.css) while the Fade runs.
+        // Full-screen dialogs on phones slide up instead (FormDialog), so no lift.
+        paper: {
+          borderRadius: 6,
+          border: `1px solid ${COLORS.border}`,
+          boxShadow: "0 12px 40px rgba(43,38,32,0.12)",
+          animation: `cs-lift ${DURATION.base}ms ${EASE.standard} both`,
+        },
+        paperFullScreen: { borderRadius: 0, border: "none", animation: "none" },
+      },
+    },
+    MuiTableRow: {
+      styleOverrides: {
+        // Clickable rows get the paper tint on hover (DESIGN.md §2, rule 5).
+        root: {
+          transition: `background-color ${DURATION.instant}ms ${EASE.standard}`,
+          "&.MuiTableRow-hover:hover": { backgroundColor: COLORS.bg },
+        },
       },
     },
     MuiDialogTitle: {
@@ -116,13 +157,23 @@ export const muiTheme = createTheme({
         },
       },
     },
+    // In-page tabs (DESIGN.md §1): compact, with MUI's indicator sliding between them.
     MuiTab: {
       styleOverrides: {
-        root: { textTransform: "none", fontWeight: 600, fontSize: 14, minWidth: 0, padding: "10px 4px", marginRight: 24 },
+        root: {
+          textTransform: "none",
+          fontWeight: 600,
+          fontSize: 14,
+          minWidth: 0,
+          minHeight: 0,
+          padding: "10px 4px",
+          marginRight: 24,
+          transition: `color ${DURATION.instant}ms ${EASE.standard}`,
+        },
       },
     },
     MuiTabs: {
-      styleOverrides: { indicator: { height: 2 } },
+      styleOverrides: { root: { minHeight: 0 }, indicator: { height: 2 } },
     },
     MuiTooltip: {
       styleOverrides: {

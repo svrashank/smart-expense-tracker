@@ -4,6 +4,7 @@ import ArrowUpwardRoundedIcon from "@mui/icons-material/ArrowUpwardRounded";
 import ArrowDownwardRoundedIcon from "@mui/icons-material/ArrowDownwardRounded";
 import { COLORS, FONT_SANS } from "../theme";
 import { formatPct } from "../lib/format";
+import AnimatedNumber from "./motion/AnimatedNumber";
 
 // Signed % change. Colour comes from whether the move is good, not its direction:
 // expenses going up is bad, income going up is good.
@@ -28,9 +29,13 @@ export function Delta({ value, goodWhen = "up", period }: { value: number | null
   );
 }
 
+// A labelled headline number. `value` renders as given. Pass a number plus
+// `format` to have it count up on first show and tween when it changes:
+//   <Stat label="Spent" value={total} format={formatRupees} />
 export default function Stat({
   label,
   value,
+  format,
   delta,
   caption,
   size = "md",
@@ -38,6 +43,7 @@ export default function Stat({
 }: {
   label: ReactNode;
   value: ReactNode;
+  format?: (n: number) => string;
   delta?: ReactNode;
   caption?: ReactNode;
   size?: "hero" | "md";
@@ -56,9 +62,9 @@ export default function Stat({
           fontSize={hero ? { xs: 36, md: 48 } : 21}
           lineHeight={1.1}
           color={valueColor}
-          sx={{ letterSpacing: hero ? "-0.02em" : "-0.01em" }}
+          sx={{ letterSpacing: hero ? "-0.02em" : "-0.01em", fontVariantNumeric: "tabular-nums" }}
         >
-          {value}
+          {format && typeof value === "number" ? <AnimatedNumber value={value} format={format} /> : value}
         </Typography>
         {delta}
       </Stack>

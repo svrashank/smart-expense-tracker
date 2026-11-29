@@ -27,7 +27,8 @@ export default function TransactionDialog({
   categories: Category[];
   accounts: Account[];
   onClose: () => void;
-  onSaved: () => void;
+  // Gets the saved row, so the page can toast ("Transaction added") or undo.
+  onSaved: (saved: Transaction, action: "created" | "updated") => void;
   onDelete?: (transaction: Transaction) => void;
 }) {
   const initial = transaction ?? defaults ?? {};
@@ -64,9 +65,8 @@ export default function TransactionDialog({
     if (!input.description) throw new ApiError(type === "expense" ? "Who did you pay?" : "Who paid you?", 422);
     if (!categoryId) throw new ApiError("Pick a category.", 422);
 
-    if (transaction) await updateTransaction(transaction.id, input);
-    else await createTransaction(input);
-    onSaved();
+    if (transaction) onSaved(await updateTransaction(transaction.id, input), "updated");
+    else onSaved(await createTransaction(input), "created");
   }
 
   return (
