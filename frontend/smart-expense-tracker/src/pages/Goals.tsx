@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Box, Button, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
+import { Box, Button, Collapse, Fade, Skeleton, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import FlagOutlinedIcon from "@mui/icons-material/FlagOutlined";
 import CheckCircleRoundedIcon from "@mui/icons-material/CheckCircleRounded";
@@ -16,16 +16,19 @@ import RowMenu from "../components/RowMenu";
 import FormDialog from "../components/FormDialog";
 import ConfirmDialog from "../components/ConfirmDialog";
 import MoneyField from "../components/MoneyField";
-import { ErrorNotice, Loading } from "../components/LoadState";
-import { refetchSx } from "../components/styles";
+import { ErrorNotice } from "../components/LoadState";
+import { SkeletonStat } from "../components/Skeletons";
+import { AnimatedNumber, Reveal, TransitionGroup } from "../components/motion";
+import { refetchSx, statStripSx } from "../components/styles";
 import { contributeToGoal, createGoal, deleteGoal, listGoals, updateGoal } from "../api";
 import { ApiError } from "../api/errors";
 import type { Goal } from "../api/types";
 import { useApi } from "../hooks/useApi";
 import { useDialog } from "../hooks/useDialog";
-import { formatDate, formatINR, monthsBetween, parseDateKey, toDateKey } from "../lib/format";
+import { useToast } from "../context/toast";
+import { formatDate, formatINR, formatRupees, monthsBetween, parseDateKey, toDateKey } from "../lib/format";
 import { parseAmount, required } from "../lib/validation";
-import { COLORS, FONT_SERIF } from "../theme";
+import { COLORS, FONT_MONO, FONT_SERIF } from "../theme";
 
 function progress(goal: Goal) {
   const remaining = Math.max(0, goal.target_amount - goal.saved_amount);
@@ -44,7 +47,43 @@ function progress(goal: Goal) {
   };
 }
 
-function GoalDialog({ open, goal, onClose, onSaved }: { open: boolean; goal: Goal | null; onClose: () => void; onSaved: () => void }) {
+const formatPercentFloor = (n: number) => `${Math.floor(n)}%`;
+
+// Rows sit in Collapse wrappers (for add/remove), so "last row" is the last wrapper.
+const listSx = {
+  "& .goal-row": { borderBottom: `1px solid ${COLORS.border}` },
+  "& > .MuiCollapse-root:last-child .goal-row": { borderBottom: "none" },
+};
+
+function GoalCardSkeleton() {
+  return (
+    <Panel>
+      <Skeleton variant="rounded" width="45%" height={20} />
+      <Skeleton variant="rounded" width="70%" height={12} sx={{ mt: 1 }} />
+      <Skeleton variant="rounded" width={140} height={26} sx={{ mt: 2.5, mb: 1.25 }} />
+      <Skeleton variant="rounded" height={8} />
+      <Stack direction="row" justifyContent="space-between" alignItems="flex-end" mt={2.5}>
+        <Box flex={1}>
+          <Skeleton variant="rounded" width="50%" height={11} />
+          <Skeleton variant="rounded" width="65%" height={13} sx={{ mt: 0.75 }} />
+        </Box>
+        <Skeleton variant="rounded" width={110} height={30} />
+      </Stack>
+    </Panel>
+  );
+}
+
+function GoalDialog({
+  open,
+  goal,
+  onClose,
+  onSaved,
+}: {
+  open: boolean;
+  goal: Goal | null;
+  onClose: () => void;
+  onSaved: (action: "created" | "updated") => void;
+}) {
   const [name, setName] = useState(goal?.name ?? "");
   const [target, setTarget] = useState(goal ? String(goal.target_amount) : "");
   const [date, setDate] = useState(goal?.target_date ?? "");
@@ -59,7 +98,7 @@ function GoalDialog({ open, goal, onClose, onSaved }: { open: boolean; goal: Goa
     };
     if (goal) await updateGoal(goal.id, input);
     else await createGoal(input);
-    onSaved();
+    onSaved(goal ? "updated" : "created");
   }
 
   return (
@@ -93,7 +132,7 @@ function MoneyDialog({
   goal: Goal | null;
   initialMode: "add" | "withdraw";
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (goal: Goal, amount: number) => void;
 }) {
   const [mode, setMode] = useState(initialMode);
   const [amount, setAmount] = useState("");
@@ -102,8 +141,8 @@ function MoneyDialog({
     if (!goal) return;
     const value = parseAmount(amount);
     if (mode === "withdraw" && value > goal.saved_amount) throw new ApiError(`You've only saved ${formatINR(goal.saved_amount)} so far.`, 422);
-    await contributeToGoal(goal.id, mode === "add" ? value : -value);
-    onSaved();
+    const signed = mode === "add" ? value : -value;
+    onSaved(await contributeToGoal(goal.id, signed), signed);
   }
 
   return (
@@ -139,7 +178,7 @@ function GoalCard({
 }) {
   const p = progress(goal);
   return (
-    <Panel sx={{ display: "flex", flexDirection: "column" }}>
+    <Panel sx={{ display: "flex", flexDirection: "column", height: "100%" }}>
       <Stack direction="row" justifyContent="space-between" alignItems="flex-start" gap={1}>
         <Box minWidth={0}>
           <Typography component="h2" fontFamily={FONT_SERIF} fontSize={18} fontWeight={500} color={COLORS.ink}>
@@ -163,13 +202,13 @@ function GoalCard({
 
       <Stack direction="row" alignItems="baseline" gap={1} mt={2.5} mb={1.25}>
         <Typography fontSize={24} fontWeight={600} color={COLORS.ink} letterSpacing="-0.01em">
-          {formatINR(goal.saved_amount)}
+          <AnimatedNumber value={goal.saved_amount} format={formatRupees} />
         </Typography>
         <Typography fontSize={13.5} color={COLORS.muted}>
           of {formatINR(goal.target_amount)}
         </Typography>
         <Typography fontSize={13} fontWeight={600} color={COLORS.ink} ml="auto">
-          {Math.floor(p.pct * 100)}%
+          <AnimatedNumber value={p.pct * 100} format={formatPercentFloor} />
         </Typography>
       </Stack>
       <Meter value={p.pct} color={COLORS.accent} track={COLORS.accentSoft} height={8} label={`${goal.name} progress`} />
@@ -195,6 +234,7 @@ function GoalCard({
 }
 
 export default function Goals() {
+  const toast = useToast();
   const goals = useApi(listGoals, []);
   const editor = useDialog<Goal>();
   const money = useDialog<{ goal: Goal; mode: "add" | "withdraw" }>();
@@ -207,6 +247,8 @@ export default function Goals() {
   const saved = active.reduce((n, g) => n + g.saved_amount, 0);
   const target = active.reduce((n, g) => n + g.target_amount, 0);
   const perMonth = active.reduce((n, g) => n + progress(g).perMonth, 0);
+
+  const firstLoad = !goals.data && goals.loading;
 
   return (
     <>
@@ -225,102 +267,158 @@ export default function Goals() {
           <ErrorNotice message={goals.error} onRetry={goals.reload} />
         </Box>
       )}
-      {!goals.data && goals.loading && <Loading minHeight={300} />}
+
+      {firstLoad && (
+        <>
+          <Reveal index={0}>
+            <Panel sx={{ mb: 3 }}>
+              <Stack direction={{ xs: "column", md: "row" }} gap={{ xs: 3, md: 6 }} alignItems={{ md: "flex-end" }}>
+                <Box flex={1}>
+                  <SkeletonStat hero />
+                  <Skeleton variant="rounded" height={8} sx={{ mt: 2.5, maxWidth: 520 }} />
+                </Box>
+                <Stack direction="row" sx={statStripSx}>
+                  <SkeletonStat />
+                  <SkeletonStat />
+                </Stack>
+              </Stack>
+            </Panel>
+          </Reveal>
+          <Box sx={{ display: "grid", gap: 3, gridTemplateColumns: { xs: "1fr", md: "1fr 1fr", xl: "1fr 1fr 1fr" } }}>
+            {[1, 2, 3].map((i) => (
+              <Reveal key={i} index={i}>
+                <GoalCardSkeleton />
+              </Reveal>
+            ))}
+          </Box>
+        </>
+      )}
 
       {goals.data && all.length === 0 && (
-        <Panel>
-          <EmptyState
-            icon={<FlagOutlinedIcon />}
-            title="No goals yet"
-            body="A trip, an emergency fund, a new laptop. Set a target and a date and we'll work out how much to put aside each month."
-            action={
-              <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => editor.show(null)}>
-                New goal
-              </Button>
-            }
-          />
-        </Panel>
+        <Reveal>
+          <Panel>
+            <EmptyState
+              icon={<FlagOutlinedIcon />}
+              title="No goals yet"
+              body="A trip, an emergency fund, a new laptop. Set a target and a date and we'll work out how much to put aside each month."
+              action={
+                <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => editor.show(null)}>
+                  New goal
+                </Button>
+              }
+            />
+          </Panel>
+        </Reveal>
       )}
 
       {all.length > 0 && (
         <Box sx={refetchSx(goals.loading)}>
-          {active.length > 0 && (
-            <Panel sx={{ mb: 3 }}>
-              <Stack direction={{ xs: "column", md: "row" }} gap={{ xs: 3, md: 6 }} alignItems={{ md: "flex-end" }}>
-                <Box flex={1}>
-                  <Stat size="hero" label="Saved towards active goals" value={formatINR(saved)} caption={`of ${formatINR(target)} across ${active.length} goal${active.length === 1 ? "" : "s"}`} />
-                  <Box mt={2.5} maxWidth={520}>
-                    <Meter value={target ? saved / target : 0} color={COLORS.accent} track={COLORS.accentSoft} height={8} label="Overall progress" />
+          <Collapse in={active.length > 0} appear={false}>
+            <Reveal index={0}>
+              <Panel sx={{ mb: 3 }}>
+                <Stack direction={{ xs: "column", md: "row" }} gap={{ xs: 3, md: 6 }} alignItems={{ md: "flex-end" }}>
+                  <Box flex={1}>
+                    <Stat
+                      size="hero"
+                      label="Saved towards active goals"
+                      value={saved}
+                      format={formatRupees}
+                      caption={`of ${formatINR(target)} across ${active.length} goal${active.length === 1 ? "" : "s"}`}
+                    />
+                    <Box mt={2.5} maxWidth={520}>
+                      <Meter value={target ? saved / target : 0} color={COLORS.accent} track={COLORS.accentSoft} height={8} label="Overall progress" />
+                    </Box>
                   </Box>
-                </Box>
-                <Stack direction="row" gap={5} sx={{ borderLeft: { md: `1px solid ${COLORS.border}` }, pl: { md: 5 } }}>
-                  <Stat label="Needed each month" value={formatINR(perMonth)} />
-                  <Stat label="Completed" value={`${completed.length} of ${all.length}`} />
+                  <Stack direction="row" sx={statStripSx}>
+                    <Stat label="Needed each month" value={perMonth} format={formatRupees} />
+                    <Stat label="Completed" value={`${completed.length} of ${all.length}`} />
+                  </Stack>
                 </Stack>
-              </Stack>
-            </Panel>
-          )}
+              </Panel>
+            </Reveal>
+          </Collapse>
 
+          {/* Cards fade (a grid can't collapse); each one rises in on first show. */}
           <Box sx={{ display: "grid", gap: 3, gridTemplateColumns: { xs: "1fr", md: "1fr 1fr", xl: "1fr 1fr 1fr" } }}>
-            {active.map((g) => (
-              <GoalCard
-                key={g.id}
-                goal={g}
-                onAddMoney={() => money.show({ goal: g, mode: "add" })}
-                onWithdraw={() => money.show({ goal: g, mode: "withdraw" })}
-                onEdit={() => editor.show(g)}
-                onDelete={() => remover.show(g)}
-              />
-            ))}
+            <TransitionGroup component={null}>
+              {active.map((g, i) => (
+                <Fade key={g.id}>
+                  <Box sx={{ display: "grid", minWidth: 0 }}>
+                    <Reveal index={i + 1}>
+                      <GoalCard
+                        goal={g}
+                        onAddMoney={() => money.show({ goal: g, mode: "add" })}
+                        onWithdraw={() => money.show({ goal: g, mode: "withdraw" })}
+                        onEdit={() => editor.show(g)}
+                        onDelete={() => remover.show(g)}
+                      />
+                    </Reveal>
+                  </Box>
+                </Fade>
+              ))}
+            </TransitionGroup>
           </Box>
 
-          {completed.length > 0 && (
-            <Panel title="Completed" sx={{ mt: 3 }}>
-              <Stack>
-                {completed.map((g) => (
-                  <Stack
-                    key={g.id}
-                    direction="row"
-                    alignItems="center"
-                    gap={1.5}
-                    sx={{ py: 1.25, borderBottom: `1px solid ${COLORS.border}`, "&:last-of-type": { borderBottom: "none" } }}
-                  >
-                    <CheckCircleRoundedIcon sx={{ color: COLORS.accent, fontSize: 20 }} />
-                    <Box flex={1} minWidth={0}>
-                      <Typography fontWeight={600} fontSize={14.5} color={COLORS.ink} noWrap>
-                        {g.name}
-                      </Typography>
-                      <Typography fontSize={12.5} color={COLORS.muted}>
-                        Target was {formatDate(g.target_date, { year: true })}
-                      </Typography>
-                    </Box>
-                    <Typography fontWeight={600} fontSize={14} color={COLORS.ink}>
-                      {formatINR(g.target_amount)}
-                    </Typography>
-                    <RowMenu
-                      label={`Actions for ${g.name}`}
-                      items={[
-                        { label: "Withdraw", icon: <RemoveCircleOutlineRoundedIcon />, onClick: () => money.show({ goal: g, mode: "withdraw" }) },
-                        { label: "Edit", icon: <EditOutlinedIcon />, onClick: () => editor.show(g) },
-                        { label: "Delete", icon: <DeleteOutlineRoundedIcon />, onClick: () => remover.show(g), danger: true },
-                      ]}
-                    />
-                  </Stack>
-                ))}
-              </Stack>
-            </Panel>
-          )}
+          <Collapse in={completed.length > 0} appear={false}>
+            <Reveal index={Math.min(active.length + 1, 6)}>
+              <Panel title="Completed" sx={{ mt: active.length > 0 ? 3 : 0 }}>
+                <Box sx={listSx}>
+                  <TransitionGroup component={null}>
+                    {completed.map((g) => (
+                      <Collapse key={g.id}>
+                        <Stack className="goal-row" direction="row" alignItems="center" gap={1.5} sx={{ py: 1.25 }}>
+                          <CheckCircleRoundedIcon sx={{ color: COLORS.accent, fontSize: 20 }} />
+                          <Box flex={1} minWidth={0}>
+                            <Typography fontWeight={600} fontSize={14.5} color={COLORS.ink} noWrap>
+                              {g.name}
+                            </Typography>
+                            <Typography fontSize={12.5} color={COLORS.muted}>
+                              Target was {formatDate(g.target_date, { year: true })}
+                            </Typography>
+                          </Box>
+                          <Typography fontFamily={FONT_MONO} fontWeight={600} fontSize={14} color={COLORS.ink} sx={{ fontVariantNumeric: "tabular-nums" }}>
+                            {formatINR(g.target_amount)}
+                          </Typography>
+                          <RowMenu
+                            label={`Actions for ${g.name}`}
+                            items={[
+                              { label: "Withdraw", icon: <RemoveCircleOutlineRoundedIcon />, onClick: () => money.show({ goal: g, mode: "withdraw" }) },
+                              { label: "Edit", icon: <EditOutlinedIcon />, onClick: () => editor.show(g) },
+                              { label: "Delete", icon: <DeleteOutlineRoundedIcon />, onClick: () => remover.show(g), danger: true },
+                            ]}
+                          />
+                        </Stack>
+                      </Collapse>
+                    ))}
+                  </TransitionGroup>
+                </Box>
+              </Panel>
+            </Reveal>
+          </Collapse>
         </Box>
       )}
 
-      <GoalDialog key={`goal-${editor.key}`} open={editor.open} goal={editor.value} onClose={editor.close} onSaved={goals.reload} />
+      <GoalDialog
+        key={`goal-${editor.key}`}
+        open={editor.open}
+        goal={editor.value}
+        onClose={editor.close}
+        onSaved={(action) => {
+          goals.reload();
+          toast(action === "created" ? "Goal created" : "Goal updated");
+        }}
+      />
       <MoneyDialog
         key={`money-${money.key}`}
         open={money.open}
         goal={money.value?.goal ?? null}
         initialMode={money.value?.mode ?? "add"}
         onClose={money.close}
-        onSaved={goals.reload}
+        onSaved={(goal, amount) => {
+          goals.reload();
+          if (amount > 0 && progress(goal).done) toast(`${goal.name} is fully funded`);
+          else toast(amount > 0 ? `Added ${formatINR(amount)} to ${goal.name}` : `Took ${formatINR(-amount)} out of ${goal.name}`);
+        }}
       />
       <ConfirmDialog
         open={remover.open}
@@ -329,6 +427,7 @@ export default function Goals() {
         onConfirm={async () => {
           await deleteGoal(remover.value!.id);
           goals.reload();
+          toast("Goal deleted");
         }}
         onClose={remover.close}
       />

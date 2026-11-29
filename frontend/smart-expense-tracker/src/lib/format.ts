@@ -7,6 +7,11 @@ export function formatINR(n: number, opts: { sign?: boolean } = {}) {
   return `${prefix}₹${inr.format(Math.abs(n))}`;
 }
 
+// Whole rupees, for headline numbers and count-ups (no paise flickering mid-tween):
+//   <AnimatedNumber value={total} format={formatRupees} />
+export const formatRupees = (n: number) => formatINR(Math.round(n));
+export const formatRupeesSigned = (n: number) => formatINR(Math.round(n), { sign: true });
+
 // ₹1.2L, ₹45K: for axis ticks and tight spaces.
 export const formatINRCompact = (n: number) => `₹${inrCompact.format(n)}`;
 

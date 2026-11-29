@@ -14,7 +14,7 @@ export default function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <Stack alignItems="center" textAlign="center" py={6} px={2} gap={1}>
+    <Stack className="cs-fade" alignItems="center" textAlign="center" py={6} px={2} gap={1}>
       {icon && (
         <Box
           sx={{

@@ -1,4 +1,4 @@
-import type { AccountType, AssetType, Category, NecessityLevel } from "../api/types";
+import type { AccountType, AssetClass, AssetType, Category, NecessityLevel } from "../api/types";
 import { CATEGORY_PALETTE, COLORS, OTHER_COLOR } from "../theme";
 
 // Expense categories take palette slots in id order, so a category keeps its
@@ -36,3 +36,28 @@ export const ASSET_TYPES: { type: AssetType; label: string; color: string }[] = 
   { type: "crypto", label: "Crypto", color: CATEGORY_PALETTE[5] },
   { type: "other", label: "Other", color: OTHER_COLOR },
 ];
+
+// Asset classes take palette slots in this fixed order; allocation charts, holding
+// dots and targets all use these colours. ASSET_TYPES above is the instrument
+// (what was bought) and is shown as text, not colour, from now on.
+export const ASSET_CLASSES: { type: AssetClass; label: string; color: string }[] = [
+  { type: "equity", label: "Equity", color: CATEGORY_PALETTE[0] },
+  { type: "gold", label: "Gold", color: CATEGORY_PALETTE[1] },
+  { type: "debt", label: "Debt", color: CATEGORY_PALETTE[2] },
+  { type: "hybrid", label: "Hybrid", color: CATEGORY_PALETTE[3] },
+  { type: "real_estate", label: "Real estate", color: CATEGORY_PALETTE[4] },
+  { type: "cash", label: "Cash", color: CATEGORY_PALETTE[5] },
+  { type: "crypto", label: "Crypto", color: CATEGORY_PALETTE[6] },
+  { type: "other", label: "Other", color: OTHER_COLOR },
+];
+
+// Sensible default asset class when the user picks an instrument by hand.
+export const DEFAULT_ASSET_CLASS: Record<AssetType, AssetClass> = {
+  stock: "equity",
+  mutual_fund: "equity",
+  etf: "equity",
+  gold: "gold",
+  fixed_deposit: "debt",
+  crypto: "crypto",
+  other: "other",
+};

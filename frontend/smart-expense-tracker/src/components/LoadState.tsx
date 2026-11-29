@@ -1,3 +1,4 @@
+import { type ReactNode } from "react";
 import { Box, Button, CircularProgress, Stack } from "@mui/material";
 import { COLORS } from "../theme";
 
@@ -9,7 +10,7 @@ export function Loading({ minHeight = 160 }: { minHeight?: number }) {
   );
 }
 
-export function ErrorNotice({ message, onRetry }: { message: string; onRetry?: () => void }) {
+export function ErrorNotice({ message, onRetry }: { message: ReactNode; onRetry?: () => void }) {
   return (
     <Stack
       direction="row"

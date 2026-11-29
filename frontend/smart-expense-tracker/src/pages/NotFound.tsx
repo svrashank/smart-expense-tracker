@@ -1,12 +1,13 @@
 import { useNavigate } from "react-router-dom";
 import { Box, Button, Typography } from "@mui/material";
 import { COLORS, FONT_SERIF } from "../theme";
+import { Reveal } from "../components/motion";
 
 export default function NotFound() {
   const navigate = useNavigate();
   return (
     <Box sx={{ minHeight: "100vh", display: "grid", placeItems: "center", background: COLORS.bg, px: 2 }}>
-      <Box textAlign="center">
+      <Reveal sx={{ textAlign: "center" }}>
         <Typography fontFamily={FONT_SERIF} fontSize={56} fontWeight={500} color={COLORS.faint} lineHeight={1}>
           404
         </Typography>
@@ -19,7 +20,7 @@ export default function NotFound() {
         <Button variant="contained" onClick={() => navigate("/home")}>
           Back to overview
         </Button>
-      </Box>
+      </Reveal>
     </Box>
   );
 }

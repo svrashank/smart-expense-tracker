@@ -3,6 +3,7 @@ import { Box, Card, Stack, Typography, type SxProps, type Theme } from "@mui/mat
 import { useNavigate } from "react-router-dom";
 import { cardSx } from "./styles";
 import { COLORS, FONT_SERIF } from "../theme";
+import { DURATION, transition } from "../lib/motion";
 
 // The standard white card. `link` renders a "View all →" style link in the header.
 export default function Panel({
@@ -53,7 +54,9 @@ export default function Panel({
                 cursor: "pointer",
                 whiteSpace: "nowrap",
                 fontFamily: "inherit",
+                transition: transition("opacity", DURATION.instant),
                 "&:hover": { opacity: 0.75 },
+                "&:focus-visible": { outline: `2px solid ${COLORS.accent}`, outlineOffset: 2 },
               }}
             >
               {link.label} →

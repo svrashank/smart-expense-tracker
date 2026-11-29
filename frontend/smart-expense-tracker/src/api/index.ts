@@ -3,6 +3,12 @@
 // with the real call (the endpoint is in the comment above each function) and keep
 // the signature, so no page has to change.
 import * as db from "./mock";
+
+// Feature areas live in their own modules and are re-exported here, so pages
+// still import everything from "../api".
+export * from "./imports";
+export * from "./insights";
+export * from "./advice";
 import { http } from "./client";
 import { ApiError } from "./errors";
 import type {
@@ -94,7 +100,9 @@ export async function updateMe(input: UserUpdate): Promise<User> {
 // POST /api/v1/users/me/password (B-12)
 export async function changePassword(current: string, next: string): Promise<void> {
   if (!current) return fail("Enter your current password.");
-  if (next.length < 8) return fail("New password must be at least 8 characters.");
+  // Same policy as the backend (B-14): 12 characters minimum, 72 bytes maximum (bcrypt's limit).
+  if (next.length < 12) return fail("New password must be at least 12 characters.");
+  if (new TextEncoder().encode(next).length > 72) return fail("New password is too long. Use at most 72 bytes.");
   return respond(undefined);
 }
 
@@ -184,6 +192,7 @@ export async function listTransactions(filters: TransactionFilters): Promise<Tra
       if (filters.type && t.type !== filters.type) return false;
       if (filters.category_id && t.category_id !== filters.category_id) return false;
       if (filters.account_id && t.account_id !== filters.account_id) return false;
+      if (filters.import_id && t.import_id !== filters.import_id) return false;
       const day = localDateKey(t.date);
       if (filters.date_from && day < filters.date_from) return false;
       if (filters.date_to && day > filters.date_to) return false;
@@ -207,7 +216,7 @@ export async function listTransactions(filters: TransactionFilters): Promise<Tra
 
 // POST /api/v1/transactions
 export async function createTransaction(input: TransactionIn): Promise<Transaction> {
-  const transaction = { ...input, id: db.nextId() };
+  const transaction: Transaction = { ...input, id: db.nextId(), import_id: null };
   db.transactions.push(transaction);
   return respond(transaction);
 }
@@ -299,7 +308,7 @@ export const listHoldings = (): Promise<Holding[]> => respond(db.holdings);
 
 // POST /api/v1/holdings
 export async function createHolding(input: HoldingIn): Promise<Holding> {
-  const holding: Holding = { ...input, id: db.nextId(), updated_at: new Date().toISOString() };
+  const holding: Holding = { ...input, id: db.nextId(), source: "manual", xirr: null, updated_at: new Date().toISOString() };
   db.holdings.push(holding);
   return respond(holding);
 }
