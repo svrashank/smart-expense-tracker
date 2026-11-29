@@ -120,16 +120,32 @@ export async function logout(): Promise<void> {
 
 // ---------------- Categories (B-20) ----------------
 
-// GET /api/v1/categories
-export const listCategories = (): Promise<Category[]> => respond(db.categories);
+// The rules from BACKEND_TASKS.md B-20, so the mock fails the same way the backend will.
+function checkCategory(input: CategoryIn, id: number | null): Promise<never> | null {
+  const name = input.name.trim();
+  if (!name || name.length > 30) return fail("Category names are 1 to 30 characters.", 422);
+  if (db.categories.some((c) => c.id !== id && c.name.toLowerCase() === name.toLowerCase())) {
+    return fail(`You already have a category called "${name}".`, 409);
+  }
+  return null;
+}
+
+const inUseMessage = (used: number) => `${used} transaction${used === 1 ? " uses" : "s use"} this category. Move them to another category first.`;
+
+// GET /api/v1/categories (by type, then name)
+export const listCategories = (): Promise<Category[]> =>
+  respond([...db.categories].sort((a, b) => a.type.localeCompare(b.type) || a.name.localeCompare(b.name)));
 
 // POST /api/v1/categories
 export async function createCategory(input: CategoryIn): Promise<Category> {
-  const name = input.name.trim();
-  if (db.categories.some((c) => c.type === input.type && c.name.toLowerCase() === name.toLowerCase())) {
-    return fail(`You already have a category called "${name}".`, 409);
-  }
-  const category: Category = { ...input, name, id: db.nextId(), is_system: false };
+  const problem = checkCategory(input, null);
+  if (problem) return problem;
+  const category: Category = {
+    ...input,
+    name: input.name.trim(),
+    necessity: input.type === "expense" ? input.necessity : null,
+    id: db.nextId(),
+  };
   db.categories.push(category);
   return respond(category);
 }
@@ -137,31 +153,46 @@ export async function createCategory(input: CategoryIn): Promise<Category> {
 // PATCH /api/v1/categories/{id}
 export async function updateCategory(id: number, input: CategoryIn): Promise<Category> {
   const category = findOr404(db.categories, id);
-  if (category.is_system) return fail("Default categories can't be edited.", 403);
-  Object.assign(category, input, { name: input.name.trim() });
+  const problem = checkCategory(input, id);
+  if (problem) return problem;
+  // Changing the type would turn every transaction in it from expense to income (D-8).
+  const used = db.transactions.filter((t) => t.category_id === id).length;
+  if (input.type !== category.type && used > 0) return fail(inUseMessage(used), 409);
+  Object.assign(category, input, { name: input.name.trim(), necessity: input.type === "expense" ? input.necessity : null });
   return respond(category);
 }
 
 // DELETE /api/v1/categories/{id}
 export async function deleteCategory(id: number): Promise<void> {
-  const category = findOr404(db.categories, id);
-  if (category.is_system) return fail("Default categories can't be deleted.", 403);
+  findOr404(db.categories, id);
   const used = db.transactions.filter((t) => t.category_id === id).length;
-  if (used > 0) {
-    return fail(`${used} transaction${used === 1 ? " uses" : "s use"} this category. Move them to another category first.`, 409);
-  }
+  if (used > 0) return fail(inUseMessage(used), 409);
   remove(db.categories, id);
   return respond(undefined);
 }
 
-// ---------------- Accounts (pending D-3) ----------------
+// ---------------- Accounts (B-23) ----------------
 
-// GET /api/v1/accounts
+// The rules from BACKEND_TASKS.md B-23.
+function checkAccount(input: AccountIn, id: number | null): Promise<never> | null {
+  const name = input.name.trim();
+  if (!name || name.length > 50) return fail("Account names are 1 to 50 characters.", 422);
+  if ((input.institution ?? "").length > 50) return fail("Keep the bank or app name under 50 characters.", 422);
+  if (input.last4 !== null && !/^\d{4}$/.test(input.last4)) return fail("Last 4 digits should be exactly 4 numbers.", 422);
+  if (db.accounts.some((a) => a.id !== id && a.name.toLowerCase() === name.toLowerCase())) {
+    return fail(`You already have an account called "${name}".`, 409);
+  }
+  return null;
+}
+
+// GET /api/v1/accounts (oldest first)
 export const listAccounts = (): Promise<Account[]> => respond(db.accounts.map(accountBalance));
 
 // POST /api/v1/accounts
 export async function createAccount(input: AccountIn): Promise<Account> {
-  const account = { ...input, id: db.nextId() };
+  const problem = checkAccount(input, null);
+  if (problem) return problem;
+  const account = { ...input, name: input.name.trim(), id: db.nextId() };
   db.accounts.push(account);
   return respond(accountBalance(account));
 }
@@ -169,12 +200,15 @@ export async function createAccount(input: AccountIn): Promise<Account> {
 // PATCH /api/v1/accounts/{id}
 export async function updateAccount(id: number, input: AccountIn): Promise<Account> {
   const account = findOr404(db.accounts, id);
-  Object.assign(account, input);
+  const problem = checkAccount(input, id);
+  if (problem) return problem;
+  Object.assign(account, input, { name: input.name.trim() });
   return respond(accountBalance(account));
 }
 
 // DELETE /api/v1/accounts/{id}: transactions stay, their account_id becomes null
 export async function deleteAccount(id: number): Promise<void> {
+  findOr404(db.accounts, id);
   remove(db.accounts, id);
   db.transactions.forEach((t) => {
     if (t.account_id === id) t.account_id = null;
@@ -186,6 +220,7 @@ export async function deleteAccount(id: number): Promise<void> {
 
 // GET /api/v1/transactions?search=&type=&category_id=&account_id=&date_from=&date_to=&page=&page_size=
 export async function listTransactions(filters: TransactionFilters): Promise<TransactionPage> {
+  if (filters.page < 1 || filters.page_size < 1 || filters.page_size > 100) return fail("page_size must be between 1 and 100.", 422);
   const search = filters.search?.trim().toLowerCase();
   const rows = db.transactions
     .filter((t) => {
@@ -199,7 +234,8 @@ export async function listTransactions(filters: TransactionFilters): Promise<Tra
       if (search && !`${t.description} ${t.note ?? ""}`.toLowerCase().includes(search)) return false;
       return true;
     })
-    .sort((a, b) => b.date.localeCompare(a.date));
+    // Newest first, with id as the tie-break so pages never overlap (B-21).
+    .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
 
   const start = (filters.page - 1) * filters.page_size;
   return respond({
@@ -214,9 +250,35 @@ export async function listTransactions(filters: TransactionFilters): Promise<Tra
   });
 }
 
+// The rules from BACKEND_TASKS.md B-21. A missing id and someone else's id get the
+// same 422, so the mock can't tell them apart either.
+function checkTransaction(input: TransactionIn): Promise<never> | null {
+  if (!(input.amount > 0)) return fail("Enter an amount above zero.", 422);
+  const description = input.description.trim();
+  if (!description || description.length > 100) return fail("Keep the payee between 1 and 100 characters.", 422);
+  if ((input.note ?? "").length > 1000) return fail("Keep the note under 1,000 characters.", 422);
+  if (!db.categories.some((c) => c.id === input.category_id)) return fail("Pick one of your categories.", 422);
+  if (input.account_id !== null && !db.accounts.some((a) => a.id === input.account_id)) return fail("Pick one of your accounts.", 422);
+  return null;
+}
+
+// Not an endpoint: walks GET /transactions 100 rows at a time (the backend's page_size
+// cap) for the rare screen that needs every match. Stops after `maxPages` pages.
+export async function listAllTransactions(filters: Omit<TransactionFilters, "page" | "page_size">, maxPages = 10): Promise<Transaction[]> {
+  const items: Transaction[] = [];
+  for (let page = 1; page <= maxPages; page++) {
+    const result = await listTransactions({ ...filters, page, page_size: 100 });
+    items.push(...result.items);
+    if (items.length >= result.total || result.items.length === 0) break;
+  }
+  return items;
+}
+
 // POST /api/v1/transactions
 export async function createTransaction(input: TransactionIn): Promise<Transaction> {
-  const transaction: Transaction = { ...input, id: db.nextId(), import_id: null };
+  const problem = checkTransaction(input);
+  if (problem) return problem;
+  const transaction: Transaction = { ...input, description: input.description.trim(), id: db.nextId(), import_id: null };
   db.transactions.push(transaction);
   return respond(transaction);
 }
@@ -224,12 +286,15 @@ export async function createTransaction(input: TransactionIn): Promise<Transacti
 // PATCH /api/v1/transactions/{id}
 export async function updateTransaction(id: number, input: TransactionIn): Promise<Transaction> {
   const transaction = findOr404(db.transactions, id);
-  Object.assign(transaction, input);
+  const problem = checkTransaction(input);
+  if (problem) return problem;
+  Object.assign(transaction, input, { description: input.description.trim() });
   return respond(transaction);
 }
 
 // DELETE /api/v1/transactions/{id}
 export async function deleteTransaction(id: number): Promise<void> {
+  findOr404(db.transactions, id);
   remove(db.transactions, id);
   return respond(undefined);
 }
@@ -248,6 +313,8 @@ export async function listBudgets(month: number, year: number): Promise<Budget[]
 
 // POST /api/v1/budgets
 export async function createBudget(input: BudgetIn): Promise<Budget> {
+  if (!(input.amount > 0)) return fail("Enter a limit above zero.", 422);
+  if (db.categories.find((c) => c.id === input.category_id)?.type !== "expense") return fail("Pick one of your expense categories.", 422);
   const clash = db.budgets.some((b) => b.category_id === input.category_id && b.month === input.month && b.year === input.year);
   if (clash) return fail("This category already has a budget for that month.", 409);
   const budget = { ...input, id: db.nextId() };
@@ -258,6 +325,7 @@ export async function createBudget(input: BudgetIn): Promise<Budget> {
 // PATCH /api/v1/budgets/{id} (only the amount is editable)
 export async function updateBudget(id: number, amount: number): Promise<Budget> {
   const budget = findOr404(db.budgets, id);
+  if (!(amount > 0)) return fail("Enter a limit above zero.", 422);
   budget.amount = amount;
   return respond({ ...budget, spent: round2(monthSpend(budget.month, budget.year).get(budget.category_id) ?? 0) });
 }
@@ -270,11 +338,23 @@ export async function deleteBudget(id: number): Promise<void> {
 
 // ---------------- Goals (B-34) ----------------
 
-// GET /api/v1/goals
-export const listGoals = (): Promise<Goal[]> => respond(db.goals);
+// The rules from BACKEND_TASKS.md B-34.
+function checkGoal(input: GoalIn, isNew: boolean): Promise<never> | null {
+  const name = input.name.trim();
+  if (!name || name.length > 50) return fail("Goal names are 1 to 50 characters.", 422);
+  if ((input.description ?? "").length > 500) return fail("Keep the description under 500 characters.", 422);
+  if (!(input.target_amount > 0)) return fail("Enter a target above zero.", 422);
+  if (isNew && input.target_date <= localDateKey(new Date().toISOString())) return fail("Pick a target date in the future.", 422);
+  return null;
+}
+
+// GET /api/v1/goals (nearest target date first)
+export const listGoals = (): Promise<Goal[]> => respond([...db.goals].sort((a, b) => a.target_date.localeCompare(b.target_date)));
 
 // POST /api/v1/goals
 export async function createGoal(input: GoalIn): Promise<Goal> {
+  const problem = checkGoal(input, true);
+  if (problem) return problem;
   const goal: Goal = { ...input, id: db.nextId(), saved_amount: 0, created_at: new Date().toISOString() };
   db.goals.push(goal);
   return respond(goal);
@@ -283,6 +363,8 @@ export async function createGoal(input: GoalIn): Promise<Goal> {
 // PATCH /api/v1/goals/{id}
 export async function updateGoal(id: number, input: GoalIn): Promise<Goal> {
   const goal = findOr404(db.goals, id);
+  const problem = checkGoal(input, false);
+  if (problem) return problem;
   Object.assign(goal, input);
   return respond(goal);
 }
@@ -290,6 +372,7 @@ export async function updateGoal(id: number, input: GoalIn): Promise<Goal> {
 // POST /api/v1/goals/{id}/contributions  { amount }  (negative amount = withdraw)
 export async function contributeToGoal(id: number, amount: number): Promise<Goal> {
   const goal = findOr404(db.goals, id);
+  if (amount === 0) return fail("Enter an amount.", 422);
   if (goal.saved_amount + amount < 0) return fail("You can't withdraw more than you've saved.");
   goal.saved_amount = round2(goal.saved_amount + amount);
   return respond(goal);

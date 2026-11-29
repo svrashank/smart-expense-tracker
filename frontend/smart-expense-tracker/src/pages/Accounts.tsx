@@ -101,6 +101,7 @@ function AccountDialog({
         required
         fullWidth
         autoFocus
+        slotProps={{ htmlInput: { maxLength: 50 } }}
       />
       {type !== "cash" && (
         <Stack direction={{ xs: "column", sm: "row" }} gap={2.25}>
@@ -109,6 +110,7 @@ function AccountDialog({
             value={institution}
             onChange={(e) => setInstitution(e.target.value)}
             fullWidth
+            slotProps={{ htmlInput: { maxLength: 50 } }}
           />
           {hasNumber && (
             <TextField

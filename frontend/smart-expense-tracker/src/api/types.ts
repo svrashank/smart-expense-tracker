@@ -24,16 +24,16 @@ export interface User {
 
 export type UserUpdate = Pick<User, "name" | "fullname">;
 
+// Every category belongs to its user (D-1). The defaults are copied in at signup
+// and can be renamed or deleted like any other. Contract: BACKEND_TASKS.md B-20.
 export interface Category {
   id: number;
-  name: string;
+  name: string; // 1-30 chars, unique per user ignoring case
   type: TransactionType;
-  necessity: NecessityLevel | null;
-  // System categories are shared defaults the user can't edit (pending D-1).
-  is_system: boolean;
+  necessity: NecessityLevel | null; // expense categories only
 }
 
-export type CategoryIn = Omit<Category, "id" | "is_system">;
+export type CategoryIn = Omit<Category, "id">;
 
 export interface Account {
   id: number;

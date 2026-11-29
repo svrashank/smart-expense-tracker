@@ -99,6 +99,7 @@ export default function TransactionDialog({
         onChange={(e) => setDescription(e.target.value)}
         required
         fullWidth
+        slotProps={{ htmlInput: { maxLength: 100 } }}
       />
 
       <TextField select label="Category" value={categoryId} onChange={(e) => setCategoryId(Number(e.target.value))} required fullWidth>
@@ -150,7 +151,7 @@ export default function TransactionDialog({
         </TextField>
       )}
 
-      <TextField label="Note" value={note} onChange={(e) => setNote(e.target.value)} multiline minRows={2} fullWidth />
+      <TextField label="Note" value={note} onChange={(e) => setNote(e.target.value)} multiline minRows={2} fullWidth slotProps={{ htmlInput: { maxLength: 1000 } }} />
     </FormDialog>
   );
 }

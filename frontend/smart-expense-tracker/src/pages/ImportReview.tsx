@@ -28,7 +28,7 @@ import {
   listCategories,
   listImportRows,
   listImportSources,
-  listTransactions,
+  listAllTransactions,
   undoImport,
   updateImportRows,
 } from "../api";
@@ -200,15 +200,19 @@ function Review({ batch, subtitle, onCommitted }: { batch: ImportBatch; subtitle
   const colors = useMemo(() => categoryColors(categories), [categories]);
 
   // Existing transactions the duplicates match, for the badge tooltips.
-  const firstDuplicate = useMemo(() => (rowsApi.data ?? []).filter((r) => r.duplicate_of !== null).map((r) => r.date).sort()[0], [rowsApi.data]);
+  // Only the window the duplicates fall in (±3 days), paged 100 at a time.
+  const duplicateDates = useMemo(() => (rowsApi.data ?? []).filter((r) => r.duplicate_of !== null).map((r) => r.date).sort(), [rowsApi.data]);
+  const firstDuplicate = duplicateDates[0];
+  const lastDuplicate = duplicateDates[duplicateDates.length - 1];
+  const shiftDays = (key: string, days: number) => toDateKey(new Date(parseDateKey(key).getTime() + days * 86400000));
   const matchesApi = useApi(
     () =>
       firstDuplicate
-        ? listTransactions({ account_id: batch.account_id ?? undefined, date_from: toDateKey(new Date(parseDateKey(firstDuplicate).getTime() - 3 * 86400000)), page: 1, page_size: 1000 })
+        ? listAllTransactions({ account_id: batch.account_id ?? undefined, date_from: shiftDays(firstDuplicate, -3), date_to: shiftDays(lastDuplicate, 3) })
         : Promise.resolve(null),
-    [batch.id, firstDuplicate]
+    [batch.id, firstDuplicate, lastDuplicate]
   );
-  const matches = useMemo(() => new Map((matchesApi.data?.items ?? []).map((t) => [t.id, t])), [matchesApi.data]);
+  const matches = useMemo(() => new Map((matchesApi.data ?? []).map((t) => [t.id, t])), [matchesApi.data]);
 
   const counts = useMemo(() => countRows(rows ?? []), [rows]);
   const skippedDuplicates = (rows ?? []).filter((r) => r.flags.includes("duplicate") && !r.include).length;
