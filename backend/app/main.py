@@ -1,3 +1,5 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -5,8 +7,19 @@ from app.api import health
 from app.api.errors import register_error_handlers
 from app.api.v1.router import api_router
 from app.core.config import settings
+from app.core.redis import redis_client
 
-app = FastAPI()
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Startup: fail now, not on the first login, if Redis is unreachable.
+    await redis_client.ping()
+    yield
+    # Shutdown: close the client and its connection pool.
+    await redis_client.aclose()
+
+
+app = FastAPI(lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -17,6 +30,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Retry-After"],
 )
 
 register_error_handlers(app)

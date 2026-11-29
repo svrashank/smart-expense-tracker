@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     LOG_SQL: bool
     TEST_DATABASE_URL: str | None = None
     TEST_POSTGRES_DB: str | None = None
+    REDIS_URL: str
 
 
 settings = Settings()
