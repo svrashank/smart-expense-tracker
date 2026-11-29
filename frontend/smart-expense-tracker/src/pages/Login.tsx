@@ -3,9 +3,9 @@ import MailOutlineIcon from '@mui/icons-material/MailOutline';
 import LockIcon from '@mui/icons-material/Lock';
 import { useLocation, useNavigate } from 'react-router-dom';
 import LockOpenIcon from '@mui/icons-material/LockOpen';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { http } from '../api/client';
-import { errorMessage } from '../api/errors';
+import { errorMessage, retryAfterSeconds } from '../api/errors';
 import AuthLayout from '../components/AuthLayout';
 import { ErrorNotice } from '../components/LoadState';
 import { authButtonSx, authFieldSx } from '../components/styles';
@@ -70,6 +70,13 @@ function AnimatedPassword({ success, onChange, disabled }: { success?: boolean; 
   )
 }
 
+// 900 -> "15:00", 42 -> "0:42"
+function formatWait(seconds: number) {
+  const m = Math.floor(seconds / 60)
+  const s = seconds % 60
+  return `${m}:${String(s).padStart(2, '0')}`
+}
+
 function Login() {
     const navigate = useNavigate()
   // Where the session expired, if the dashboard sent us here (only in-app paths).
@@ -82,6 +89,27 @@ function Login() {
     const [loading,setLoading] = useState(false)
     const [error,setError] = useState('')
     const [nudge, setNudge] = useState(false);
+    // Set when the backend throttles us (429): when we may try again, and the
+    // seconds left, ticking down once a second. The button stays off until then.
+    const [blockedUntil, setBlockedUntil] = useState<number | null>(null)
+    const [secondsLeft, setSecondsLeft] = useState(0)
+    const blocked = blockedUntil !== null && secondsLeft > 0
+
+    useEffect(() => {
+      if (blockedUntil === null) return
+      const tick = () => {
+        const left = Math.max(0, Math.ceil((blockedUntil - Date.now()) / 1000))
+        setSecondsLeft(left)
+        if (left === 0) {
+          setBlockedUntil(null)
+          setError('')
+        }
+      }
+      tick()
+      const id = setInterval(tick, 1000)
+      return () => clearInterval(id)
+    }, [blockedUntil])
+
     function handleEmailChange(event: React.ChangeEvent<HTMLInputElement>) {
         setEmail(event.target.value)
     }
@@ -94,6 +122,7 @@ function Login() {
         data.append("username",email)
         data.append("password",password)
         event.preventDefault();
+        if (blocked) return
         setLoading(true)
         http.post("/auth/login",
                     data,
@@ -113,6 +142,8 @@ function Login() {
                 setSuccess(false)
                 setLoading(false)
                 setError(errorMessage(error))
+                const wait = retryAfterSeconds(error)
+                if (wait) setBlockedUntil(Date.now() + wait * 1000)
                 setNudge(true);
                 setTimeout(() => setNudge(false), DURATION.base);
              })
@@ -147,8 +178,8 @@ function Login() {
             <AnimatedPassword success={success} onChange={handlePasswordChange} disabled={loading} />
 
             <Fade in={!success} timeout={DURATION.base}>
-              <Button type="submit" fullWidth variant="contained" disabled={loading} sx={authButtonSx}>
-                {loading && !success ? 'Logging in…' : 'Log in'}
+              <Button type="submit" fullWidth variant="contained" disabled={loading || blocked} sx={authButtonSx}>
+                {loading && !success ? 'Logging in…' : blocked ? `Try again in ${formatWait(secondsLeft)}` : 'Log in'}
               </Button>
             </Fade>
 
