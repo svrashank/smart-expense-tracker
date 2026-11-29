@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link as RouterLink, useNavigate } from "react-router-dom";
-import { Box, Button, Stack, Typography } from "@mui/material";
+import { Box, Button, Stack, Typography, useMediaQuery, useTheme } from "@mui/material";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import FileUploadOutlinedIcon from "@mui/icons-material/FileUploadOutlined";
 import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
@@ -152,6 +152,14 @@ export default function Home() {
   const [revealAmounts, setRevealAmounts] = useState(false);
   const adder = useDialog<null>();
   const [adviceVersion, setAdviceVersion] = useState(0); // bumps after an edit so the next move refetches
+  // Two columns from lg up. In one column, alerts move up under the forecast so they
+  // aren't buried below recent transactions. Rendered in one place only, so it fetches once.
+  const twoColumn = useMediaQuery(useTheme().breakpoints.up("lg"));
+  const alerts = (
+    <Reveal index={3} sx={hideWhenEmpty}>
+      <AlertsPanel />
+    </Reveal>
+  );
 
   const summary = useApi(getDashboardSummary, []);
   const cashFlow = useApi(() => getCashFlow(7), []);
@@ -297,6 +305,8 @@ export default function Home() {
               <ForecastPanel month={today.getMonth() + 1} year={today.getFullYear()} variant="overview" />
             </Reveal>
 
+            {!twoColumn && alerts}
+
             <Reveal index={4}>
               <Panel
                 title="Cash flow"
@@ -423,9 +433,7 @@ export default function Home() {
 
           {/* ===== RIGHT: alerts + category split + insights + investments ===== */}
           <Stack spacing={3} useFlexGap minWidth={0}>
-            <Reveal index={3} sx={hideWhenEmpty}>
-              <AlertsPanel />
-            </Reveal>
+            {twoColumn && alerts}
 
             <Reveal index={5}>
               <Panel title="Spending by category" subtitle="This month" link={{ label: "Budgets", to: "/budgets" }}>
