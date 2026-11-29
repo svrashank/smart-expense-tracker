@@ -55,7 +55,7 @@ export default function AccountDialog({
       onSubmit={submit}
       onClose={onClose}
     >
-      <TextField label="Name" placeholder="e.g. HDFC Savings" value={name} onChange={(e) => setName(e.target.value)} autoFocus required fullWidth />
+      <TextField label="Name" placeholder="e.g. HDFC Savings" value={name} onChange={(e) => setName(e.target.value)} autoFocus required fullWidth slotProps={{ htmlInput: { maxLength: 50 } }} />
       <TextField select label="Type" value={type} onChange={(e) => setType(e.target.value as AccountType)} fullWidth>
         {(Object.keys(ACCOUNT_TYPE_LABELS) as AccountType[]).map((t) => (
           <MenuItem key={t} value={t}>

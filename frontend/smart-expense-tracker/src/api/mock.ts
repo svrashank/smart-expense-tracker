@@ -35,19 +35,19 @@ export const user: User = {
 };
 
 export const categories: Category[] = [
-  { id: 1, name: "Food & Dining", type: "expense", necessity: "medium", is_system: true },
-  { id: 2, name: "Groceries", type: "expense", necessity: "high", is_system: true },
-  { id: 3, name: "Transport", type: "expense", necessity: "medium", is_system: true },
-  { id: 4, name: "Shopping", type: "expense", necessity: "low", is_system: true },
-  { id: 5, name: "Bills & Utilities", type: "expense", necessity: "high", is_system: true },
-  { id: 6, name: "Rent", type: "expense", necessity: "high", is_system: true },
-  { id: 7, name: "Entertainment", type: "expense", necessity: "low", is_system: false },
-  { id: 8, name: "Health & Fitness", type: "expense", necessity: "high", is_system: true },
-  { id: 9, name: "Salary", type: "income", necessity: null, is_system: true },
-  { id: 10, name: "Freelance", type: "income", necessity: null, is_system: false },
-  { id: 11, name: "Interest", type: "income", necessity: null, is_system: true },
+  { id: 1, name: "Food & Dining", type: "expense", necessity: "medium" },
+  { id: 2, name: "Groceries", type: "expense", necessity: "high" },
+  { id: 3, name: "Transport", type: "expense", necessity: "medium" },
+  { id: 4, name: "Shopping", type: "expense", necessity: "low" },
+  { id: 5, name: "Bills & Utilities", type: "expense", necessity: "high" },
+  { id: 6, name: "Rent", type: "expense", necessity: "high" },
+  { id: 7, name: "Entertainment", type: "expense", necessity: "low" },
+  { id: 8, name: "Health & Fitness", type: "expense", necessity: "high" },
+  { id: 9, name: "Salary", type: "income", necessity: null },
+  { id: 10, name: "Freelance", type: "income", necessity: null },
+  { id: 11, name: "Interest", type: "income", necessity: null },
   // Added last so the categories above keep their palette slots.
-  { id: 12, name: "Fees & Charges", type: "expense", necessity: "medium", is_system: true },
+  { id: 12, name: "Fees & Charges", type: "expense", necessity: "medium" },
 ];
 
 export const accounts: StoredAccount[] = [

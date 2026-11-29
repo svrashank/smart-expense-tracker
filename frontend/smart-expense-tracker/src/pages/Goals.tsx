@@ -105,7 +105,7 @@ function GoalDialog({
 
   return (
     <FormDialog open={open} title={goal ? "Edit goal" : "New goal"} submitLabel={goal ? "Save changes" : "Create goal"} onSubmit={submit} onClose={onClose}>
-      <TextField label="What are you saving for?" placeholder="e.g. Goa trip" value={name} onChange={(e) => setName(e.target.value)} autoFocus required fullWidth />
+      <TextField label="What are you saving for?" placeholder="e.g. Goa trip" value={name} onChange={(e) => setName(e.target.value)} autoFocus required fullWidth slotProps={{ htmlInput: { maxLength: 50 } }} />
       <Stack direction={{ xs: "column", sm: "row" }} gap={2.25}>
         <MoneyField label="Target amount" value={target} onChange={(e) => setTarget(e.target.value)} required fullWidth />
         <TextField
@@ -118,7 +118,7 @@ function GoalDialog({
           slotProps={{ inputLabel: { shrink: true } }}
         />
       </Stack>
-      <TextField label="Description" value={description} onChange={(e) => setDescription(e.target.value)} multiline minRows={2} fullWidth />
+      <TextField label="Description" value={description} onChange={(e) => setDescription(e.target.value)} multiline minRows={2} fullWidth slotProps={{ htmlInput: { maxLength: 500 } }} />
     </FormDialog>
   );
 }

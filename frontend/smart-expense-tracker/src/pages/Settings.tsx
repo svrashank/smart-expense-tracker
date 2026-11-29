@@ -1,8 +1,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Avatar, Box, Button, Collapse, MenuItem, Skeleton, Stack, Tab, Tabs, TextField, Tooltip, Typography } from "@mui/material";
+import { Avatar, Box, Button, Collapse, MenuItem, Skeleton, Stack, Tab, Tabs, TextField, Typography } from "@mui/material";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
-import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
 import PageHeader from "../components/PageHeader";
@@ -293,7 +292,7 @@ function CategoryDialog({
       onSubmit={submit}
       onClose={onClose}
     >
-      <TextField label="Name" value={name} onChange={(e) => setName(e.target.value)} autoFocus required fullWidth />
+      <TextField label="Name" value={name} onChange={(e) => setName(e.target.value)} autoFocus required fullWidth slotProps={{ htmlInput: { maxLength: 30 } }} />
       {type === "expense" && (
         <TextField
           select
@@ -365,19 +364,13 @@ function CategoriesTab() {
                               {NECESSITY_LABELS[c.necessity]}
                             </Typography>
                           )}
-                          {c.is_system ? (
-                            <Tooltip title="Default category: can't be edited">
-                              <LockOutlinedIcon sx={{ fontSize: 16, color: COLORS.faint, mx: 1 }} aria-label="Default category" />
-                            </Tooltip>
-                          ) : (
-                            <RowMenu
-                              label={`Actions for ${c.name}`}
-                              items={[
-                                { label: "Edit", icon: <EditOutlinedIcon />, onClick: () => editor.show({ category: c, type: c.type }) },
-                                { label: "Delete", icon: <DeleteOutlineRoundedIcon />, onClick: () => remover.show(c), danger: true },
-                              ]}
-                            />
-                          )}
+                          <RowMenu
+                            label={`Actions for ${c.name}`}
+                            items={[
+                              { label: "Edit", icon: <EditOutlinedIcon />, onClick: () => editor.show({ category: c, type: c.type }) },
+                              { label: "Delete", icon: <DeleteOutlineRoundedIcon />, onClick: () => remover.show(c), danger: true },
+                            ]}
+                          />
                         </Stack>
                       </Collapse>
                     ))}
