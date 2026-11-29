@@ -176,7 +176,7 @@ export default function YearReview({ year }: { year: number }) {
                 <ChartTooltip
                   cursor={{ fill: COLORS.bg }}
                   formatter={(v) => formatINR(Math.round(Number(v)))}
-                  contentStyle={{ borderRadius: 4, border: `1px solid ${COLORS.border}`, boxShadow: "none", fontFamily: FONT_MONO, fontSize: 12.5 }}
+                  contentStyle={{ background: COLORS.surface, borderRadius: 4, border: `1px solid ${COLORS.border}`, boxShadow: "none", fontFamily: FONT_MONO, fontSize: 12.5 }}
                   labelStyle={{ fontFamily: FONT_SERIF, color: COLORS.ink }}
                 />
                 <Bar dataKey="income" name="Income" fill={COLORS.accent} radius={[2, 2, 0, 0]} maxBarSize={16} {...animate} />

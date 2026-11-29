@@ -1,15 +1,14 @@
 import { Box, Tooltip, Typography } from "@mui/material";
-import { alpha } from "@mui/material/styles";
 import type { MoneyMove } from "../../api/types";
 import { useEntered } from "../../hooks/useEntered";
 import { formatINR } from "../../lib/format";
 import { DURATION, transition } from "../../lib/motion";
-import { COLORS, FONT_MONO } from "../../theme";
+import { COLORS, FONT_MONO, tint } from "../../theme";
 
 // Steps are ordered, so they share one hue from dark (do first) to light.
 const STEP_ALPHA = [1, 0.72, 0.5, 0.34, 0.22];
 
-const stepColor = (step: number) => alpha(COLORS.accent, STEP_ALPHA[Math.min(Math.max(step, 1), STEP_ALPHA.length) - 1]);
+const stepColor = (step: number) => tint(COLORS.accent, STEP_ALPHA[Math.min(Math.max(step, 1), STEP_ALPHA.length) - 1]);
 
 const inr = (n: number) => formatINR(Math.round(n));
 

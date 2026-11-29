@@ -1,8 +1,9 @@
 input:-webkit-autofill,
 input:-webkit-autofill:hover,
 input:-webkit-autofill:focus {
-  -webkit-box-shadow: 0 0 0px 1000px #fff inset !important;
-  -webkit-text-fill-color: #000 !important;
-  caret-color: #000;
+  /* Keep autofilled fields on our surface and ink, in both colour schemes. */
+  -webkit-box-shadow: 0 0 0px 1000px var(--cs-surface) inset !important;
+  -webkit-text-fill-color: var(--cs-ink) !important;
+  caret-color: var(--cs-ink);
   transition: background-color 5000s ease-in-out 0s;
 }

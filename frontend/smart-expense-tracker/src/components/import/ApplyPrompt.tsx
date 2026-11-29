@@ -1,7 +1,7 @@
 import { Button, IconButton, Portal, Slide, Snackbar, SnackbarContent, Stack, type SlideProps } from "@mui/material";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import { DURATION, transition } from "../../lib/motion";
-import { COLORS } from "../../theme";
+import { COLORS, tint } from "../../theme";
 
 const SlideUp = (props: SlideProps) => <Slide {...props} direction="up" />;
 
@@ -55,7 +55,7 @@ export default function ApplyPrompt({
             background: COLORS.ink,
             color: COLORS.surface,
             borderRadius: "4px",
-            boxShadow: "0 6px 20px rgba(43,38,32,0.18)",
+            boxShadow: `0 6px 20px ${tint(COLORS.shadow, 0.18)}`,
             fontSize: 14,
             fontWeight: 500,
             minWidth: { sm: 280 },

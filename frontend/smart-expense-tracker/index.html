@@ -5,6 +5,20 @@
     <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Centsible</title>
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      // Pick the colour scheme before the first paint, so dark mode never flashes
+      // light while the app loads. Same storage key and attribute as MUI's
+      // ThemeProvider in src/main.tsx (MODE_STORAGE_KEY in src/theme.ts).
+      (function () {
+        var mode = "system";
+        try {
+          mode = localStorage.getItem("cs-mode") || "system";
+        } catch (e) {}
+        if (mode === "system") mode = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        document.documentElement.setAttribute("data-color-scheme", mode);
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
