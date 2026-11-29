@@ -19,8 +19,11 @@ function Visual({ check }: { check: HealthCheck }): ReactNode {
   switch (check.key) {
     case "savings_rate":
       return <TargetMeter value={check.value / 40} color={color} ticks={[{ at: 0.5, label: "Target: 20%" }]} label="Savings rate" />;
-    case "emergency_fund":
-      return <TargetMeter value={check.value / 12} color={color} ticks={[{ at: 0.5, label: "Target: 6 months" }]} label="Months covered" />;
+    case "emergency_fund": {
+      // The target comes from the financial profile (6 by default), so the scale is twice it.
+      const target = check.target ?? 6;
+      return <TargetMeter value={check.value / (target * 2)} color={color} ticks={[{ at: 0.5, label: `Target: ${target} months` }]} label="Months covered" />;
+    }
     case "investing_rate":
       return <TargetMeter value={check.value / 30} color={color} ticks={[{ at: 0.5, label: "Target: 15%" }]} label="Investing rate" />;
     case "needs_wants_savings": {

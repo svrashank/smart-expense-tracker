@@ -21,6 +21,7 @@ import ReceiptLongOutlinedIcon from "@mui/icons-material/ReceiptLongOutlined";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
 import FileUploadOutlinedIcon from "@mui/icons-material/FileUploadOutlined";
+import CheckCircleOutlineRoundedIcon from "@mui/icons-material/CheckCircleOutlineRounded";
 import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
 import Stat from "../components/Stat";
@@ -28,13 +29,15 @@ import EmptyState from "../components/EmptyState";
 import RowMenu from "../components/RowMenu";
 import TransactionDialog from "../components/TransactionDialog";
 import { CategoryLabel } from "../components/CategoryDot";
+import AlertMarker from "../components/advice/AlertMarker";
+import { useAlertDismiss } from "../components/advice/AlertDismiss";
 import { ErrorNotice } from "../components/LoadState";
 import { SkeletonRows, SkeletonStat } from "../components/Skeletons";
 import { Reveal, TransitionGroup } from "../components/motion";
 import { refetchSx, rowHoverSx } from "../components/styles";
-import { createTransaction, deleteTransaction, listAccounts, listCategories, listTransactions } from "../api";
+import { createTransaction, deleteTransaction, listAccounts, listAlerts, listCategories, listTransactions } from "../api";
 import { errorMessage } from "../api/errors";
-import type { Account, Category, Transaction, TransactionIn, TransactionType } from "../api/types";
+import type { Account, Category, Transaction, TransactionAlert, TransactionIn, TransactionType } from "../api/types";
 import { useApi } from "../hooks/useApi";
 import { useDialog } from "../hooks/useDialog";
 import { useToast } from "../context/toast";
@@ -95,14 +98,18 @@ function TransactionRow({
   category,
   color,
   account,
+  alert,
   onOpen,
+  onLooksFine,
   onDelete,
 }: {
   t: Transaction;
   category?: Category;
   color?: string;
   account?: Account;
+  alert?: TransactionAlert;
   onOpen: () => void;
+  onLooksFine: () => void;
   onDelete: () => void;
 }) {
   const income = t.type === "income";
@@ -120,6 +127,7 @@ function TransactionRow({
           <Typography fontWeight={600} color={COLORS.ink} fontSize={14.5} noWrap>
             {t.description}
           </Typography>
+          {alert && <AlertMarker alert={alert} />}
           {t.import_id !== null && (
             <Tooltip title="Imported from a statement">
               <FileUploadOutlinedIcon aria-label="Imported from a statement" sx={{ fontSize: 15, color: COLORS.faint, flexShrink: 0 }} />
@@ -156,6 +164,7 @@ function TransactionRow({
         label={`Actions for ${t.description}`}
         items={[
           { label: "Edit", icon: <EditOutlinedIcon />, onClick: onOpen },
+          ...(alert ? [{ label: "Looks fine", icon: <CheckCircleOutlineRoundedIcon />, onClick: onLooksFine }] : []),
           { label: "Delete", icon: <DeleteOutlineRoundedIcon />, onClick: onDelete, danger: true },
         ]}
       />
@@ -235,6 +244,19 @@ export default function Transactions() {
   );
 
   const editor = useDialog<Transaction>();
+
+  // Unusual-charge alerts, fetched once and mapped by transaction id. If they fail
+  // to load, the markers are simply left out (DESIGN.md §4.10 feature 6).
+  const alerts = useApi(listAlerts, []);
+  const { hidden: dismissedAlerts, dismiss: dismissAlert } = useAlertDismiss();
+  const alertByTx = useMemo(() => {
+    const map = new Map<number, TransactionAlert>();
+    for (const a of alerts.data ?? []) {
+      if (dismissedAlerts.has(a.id)) continue;
+      for (const id of a.transaction_ids) if (!map.has(id)) map.set(id, a);
+    }
+    return map;
+  }, [alerts.data, dismissedAlerts]);
 
   const colors = useMemo(() => categoryColors(categories.data ?? []), [categories.data]);
   const categoryById = useMemo(() => new Map((categories.data ?? []).map((c) => [c.id, c])), [categories.data]);
@@ -496,7 +518,12 @@ export default function Transactions() {
                               category={categoryById.get(t.category_id)}
                               color={colors.get(t.category_id)}
                               account={t.account_id ? accountById.get(t.account_id) : undefined}
+                              alert={alertByTx.get(t.id)}
                               onOpen={() => editor.show(t)}
+                              onLooksFine={() => {
+                                const a = alertByTx.get(t.id);
+                                if (a) dismissAlert(a);
+                              }}
                               onDelete={() => remove(t)}
                             />
                           </Collapse>

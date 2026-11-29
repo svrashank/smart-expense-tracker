@@ -14,18 +14,31 @@ import RecurringPanel from "../components/insights/RecurringPanel";
 import YearReview from "../components/insights/YearReview";
 import YearSwitcher from "../components/insights/YearSwitcher";
 import { useInsightDismiss } from "../components/insights/useInsightDismiss";
+import NextMoveTab from "../components/advice/NextMoveTab";
+import WhatIfTab from "../components/advice/WhatIfTab";
 import { getInsights, listRecurring } from "../api";
 import { useApi } from "../hooks/useApi";
 import { useReducedMotion } from "../hooks/useReducedMotion";
 import { formatMonth } from "../lib/format";
 import { COLORS, FONT_MONO } from "../theme";
 
-type TabKey = "month" | "year";
+type TabKey = "month" | "next-move" | "what-if" | "year";
 
 const TABS: { key: TabKey; label: string }[] = [
   { key: "month", label: "This month" },
+  { key: "next-move", label: "Next move" },
+  { key: "what-if", label: "What if" },
   { key: "year", label: "Year in review" },
 ];
+
+// Unknown ?tab= values land on "This month".
+const toTab = (value: string | null): TabKey => TABS.find((t) => t.key === value)?.key ?? "month";
+
+// ?goal_id= (from Goals → Simulate) as a positive whole number, or null.
+function toGoalId(value: string | null) {
+  const n = Number(value);
+  return value && Number.isInteger(n) && n > 0 ? n : null;
+}
 
 function ThisMonth({ month, year }: { month: number; year: number }) {
   const location = useLocation();
@@ -111,7 +124,7 @@ export default function Insights() {
   const [params, setParams] = useSearchParams();
   const today = new Date();
   const currentYear = today.getFullYear();
-  const tab: TabKey = params.get("tab") === "year" ? "year" : "month";
+  const tab = toTab(params.get("tab"));
   const [year, month] = (params.get("month") ?? `${currentYear}-${today.getMonth() + 1}`).split("-").map(Number);
   const reviewYear = Math.min(Number(params.get("year")) || currentYear, currentYear);
 
@@ -132,15 +145,23 @@ export default function Insights() {
         title="Insights"
         subtitle="How your money habits look against a few rules of thumb."
         actions={
-          tab === "month" ? (
+          tab === "month" || tab === "next-move" ? (
             <MonthSwitcher month={month} year={year} onChange={setMonth} />
-          ) : (
+          ) : tab === "year" ? (
             <YearSwitcher year={reviewYear} onChange={(y) => update({ year: y === currentYear ? null : String(y) })} />
-          )
+          ) : undefined
         }
       />
-      <PageTabs value={tab} tabs={TABS} onChange={(t) => update({ tab: t === "month" ? null : t })} />
-      {tab === "month" ? <ThisMonth month={month} year={year} /> : <YearReview year={reviewYear} />}
+      <PageTabs
+        value={tab}
+        tabs={TABS}
+        // goal_id only means something on What if, so leaving that tab drops it.
+        onChange={(t) => update({ tab: t === "month" ? null : t, ...(t === "what-if" ? {} : { goal_id: null }) })}
+      />
+      {tab === "month" && <ThisMonth month={month} year={year} />}
+      {tab === "next-move" && <NextMoveTab month={month} year={year} />}
+      {tab === "what-if" && <WhatIfTab goalId={toGoalId(params.get("goal_id"))} />}
+      {tab === "year" && <YearReview year={reviewYear} />}
     </>
   );
 }
