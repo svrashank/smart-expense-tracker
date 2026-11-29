@@ -37,7 +37,7 @@ export function targetText(c: HealthCheck): string {
     case "savings_rate":
       return "target 20%+";
     case "emergency_fund":
-      return "target 6 months";
+      return `target ${c.target ?? 6} months`;
     case "needs_wants_savings":
       return "target 50 · 30 · 20";
     case "credit_cards":

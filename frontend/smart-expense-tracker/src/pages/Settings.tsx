@@ -14,6 +14,7 @@ import CategoryDot from "../components/CategoryDot";
 import { ErrorNotice } from "../components/LoadState";
 import { SkeletonRows } from "../components/Skeletons";
 import { Reveal, TransitionGroup } from "../components/motion";
+import FinancialProfileTab from "../components/advice/FinancialProfileTab";
 import { tabsSx } from "../components/styles";
 import { changePassword, createCategory, deleteCategory, deleteMe, listCategories, logout, updateCategory, updateMe } from "../api";
 import { ApiError, errorMessage } from "../api/errors";
@@ -27,7 +28,7 @@ import { formatDate } from "../lib/format";
 import { required } from "../lib/validation";
 import { COLORS, FONT_SERIF } from "../theme";
 
-type TabKey = "profile" | "security" | "categories";
+type TabKey = "profile" | "financial-profile" | "security" | "categories";
 
 // Inline form state shared by the profile and password forms. Success is a toast;
 // a failure slides open above the fields and stays until the next success.
@@ -417,6 +418,7 @@ function CategoriesTab() {
 
 const TABS: { key: TabKey; label: string }[] = [
   { key: "profile", label: "Profile" },
+  { key: "financial-profile", label: "Financial profile" },
   { key: "security", label: "Security" },
   { key: "categories", label: "Categories" },
 ];
@@ -427,13 +429,20 @@ export default function Settings() {
 
   return (
     <>
-      <PageHeader title="Settings" subtitle="Your profile, password and categories." />
-      <Tabs value={tab} onChange={(_, v: TabKey) => setParams(v === "profile" ? {} : { tab: v }, { replace: true })} sx={tabsSx}>
+      <PageHeader title="Settings" subtitle="Your profile, financial details, password and categories." />
+      <Tabs
+        value={tab}
+        onChange={(_, v: TabKey) => setParams(v === "profile" ? {} : { tab: v }, { replace: true })}
+        variant="scrollable"
+        scrollButtons={false}
+        sx={tabsSx}
+      >
         {TABS.map((t) => (
           <Tab key={t.key} value={t.key} label={t.label} />
         ))}
       </Tabs>
       {tab === "profile" && <ProfileTab />}
+      {tab === "financial-profile" && <FinancialProfileTab />}
       {tab === "security" && <SecurityTab />}
       {tab === "categories" && <CategoriesTab />}
     </>

@@ -18,6 +18,9 @@ import { refetchSx } from "../components/styles";
 import { AnimatedNumber, Reveal } from "../components/motion";
 import { InsightList } from "../components/insights/InsightCard";
 import { STATUS, checkValue } from "../components/insights/checks";
+import NextMovePanel from "../components/advice/NextMovePanel";
+import ForecastPanel from "../components/advice/ForecastPanel";
+import AlertsPanel from "../components/advice/AlertsPanel";
 import {
   getCashFlow,
   getDashboardSummary,
@@ -66,6 +69,10 @@ const TX_TABS: { label: string; value: TransactionType | "all" }[] = [
 ];
 
 const inr = (n: number) => formatINR(Math.round(n));
+
+// Forecast and alerts render nothing when there's nothing to say; hide their Reveal
+// wrapper too, so the column's flex gap doesn't leave a hole.
+const hideWhenEmpty = { "&:empty": { display: "none" } } as const;
 
 // Shown instead of the dashboard grid until there's at least one transaction.
 function Welcome({ onImport, onAdd }: { onImport: () => void; onAdd: () => void }) {
@@ -144,6 +151,7 @@ export default function Home() {
   const [txFilter, setTxFilter] = useState<TransactionType | "all">("all");
   const [revealAmounts, setRevealAmounts] = useState(false);
   const adder = useDialog<null>();
+  const [adviceVersion, setAdviceVersion] = useState(0); // bumps after an edit so the next move refetches
 
   const summary = useApi(getDashboardSummary, []);
   const cashFlow = useApi(() => getCashFlow(7), []);
@@ -205,6 +213,7 @@ export default function Home() {
     accounts.reload();
     insights.reload();
     anyTransactions.reload();
+    setAdviceVersion((v) => v + 1);
   };
 
   return (
@@ -269,6 +278,12 @@ export default function Home() {
         </Panel>
       </Reveal>
 
+      {!firstRun && (
+        <Reveal index={1} sx={{ mb: 3 }}>
+          <NextMovePanel month={today.getMonth() + 1} year={today.getFullYear()} refreshKey={adviceVersion} />
+        </Reveal>
+      )}
+
       {firstRun ? (
         <Reveal index={1}>
           <Welcome onImport={() => navigate("/import")} onAdd={() => adder.show(null)} />
@@ -276,9 +291,13 @@ export default function Home() {
       ) : (
         /* ---------- Main grid ---------- */
         <Box sx={{ display: "grid", gap: 3, gridTemplateColumns: { xs: "1fr", lg: "2fr 1fr" }, alignItems: "start" }}>
-          {/* ===== LEFT: cash flow + transactions ===== */}
-          <Stack spacing={3} minWidth={0}>
-            <Reveal index={1}>
+          {/* ===== LEFT: forecast + cash flow + transactions ===== */}
+          <Stack spacing={3} useFlexGap minWidth={0}>
+            <Reveal index={2} sx={hideWhenEmpty}>
+              <ForecastPanel month={today.getMonth() + 1} year={today.getFullYear()} variant="overview" />
+            </Reveal>
+
+            <Reveal index={4}>
               <Panel
                 title="Cash flow"
                 subtitle="Last 7 months"
@@ -328,7 +347,7 @@ export default function Home() {
               </Panel>
             </Reveal>
 
-            <Reveal index={3}>
+            <Reveal index={6}>
               <Panel title="Recent transactions" link={{ label: "View all", to: "/transactions" }}>
                 <Stack direction="row" gap={2.5} mb={1} mt={-0.5} role="tablist">
                   {TX_TABS.map((t) => (
@@ -402,9 +421,13 @@ export default function Home() {
             </Reveal>
           </Stack>
 
-          {/* ===== RIGHT: category split + insights + investments ===== */}
-          <Stack spacing={3} minWidth={0}>
-            <Reveal index={2}>
+          {/* ===== RIGHT: alerts + category split + insights + investments ===== */}
+          <Stack spacing={3} useFlexGap minWidth={0}>
+            <Reveal index={3} sx={hideWhenEmpty}>
+              <AlertsPanel />
+            </Reveal>
+
+            <Reveal index={5}>
               <Panel title="Spending by category" subtitle="This month" link={{ label: "Budgets", to: "/budgets" }}>
                 {spend.error && <ErrorNotice message={spend.error} onRetry={spend.reload} />}
                 {!spend.data && spend.loading && <SkeletonBars rows={6} />}
@@ -434,7 +457,7 @@ export default function Home() {
               </Panel>
             </Reveal>
 
-            <Reveal index={4}>
+            <Reveal index={7}>
               <Panel title="Insights" subtitle="This month" link={{ label: "All insights", to: "/insights" }}>
                 {insights.error && <ErrorNotice message={insights.error} onRetry={insights.reload} />}
                 {!insights.data && insights.loading && <SkeletonRows rows={3} />}
@@ -488,7 +511,7 @@ export default function Home() {
               </Panel>
             </Reveal>
 
-            <Reveal index={5}>
+            <Reveal index={8}>
               <Panel
                 title="Investments"
                 subtitle="Your largest holdings"

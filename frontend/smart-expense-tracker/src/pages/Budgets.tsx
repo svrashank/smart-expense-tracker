@@ -9,6 +9,8 @@ import ErrorOutlineRoundedIcon from "@mui/icons-material/ErrorOutlineRounded";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import ReceiptLongOutlinedIcon from "@mui/icons-material/ReceiptLongOutlined";
 import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
+import TipsAndUpdatesOutlinedIcon from "@mui/icons-material/TipsAndUpdatesOutlined";
+import TrendingUpRoundedIcon from "@mui/icons-material/TrendingUpRounded";
 import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
 import Stat from "../components/Stat";
@@ -19,11 +21,14 @@ import RowMenu from "../components/RowMenu";
 import FormDialog from "../components/FormDialog";
 import MoneyField from "../components/MoneyField";
 import CategoryDot from "../components/CategoryDot";
+import ForecastPanel from "../components/advice/ForecastPanel";
+import SuggestBudgetsDialog from "../components/advice/SuggestBudgetsDialog";
+import { isPastMonth } from "../components/advice/ForecastFormat";
 import { ErrorNotice } from "../components/LoadState";
 import { SkeletonBars, SkeletonRows, SkeletonStat } from "../components/Skeletons";
 import { Reveal, TransitionGroup } from "../components/motion";
 import { refetchSx, statStripSx } from "../components/styles";
-import { createBudget, deleteBudget, getSpendByCategory, listBudgets, listCategories, updateBudget } from "../api";
+import { createBudget, deleteBudget, getForecast, getSpendByCategory, listBudgets, listCategories, updateBudget } from "../api";
 import { ApiError, errorMessage } from "../api/errors";
 import type { Budget, Category } from "../api/types";
 import { useApi } from "../hooks/useApi";
@@ -32,6 +37,7 @@ import { useToast } from "../context/toast";
 import { categoryColors } from "../lib/categories";
 import { formatINR, formatMonth, formatRupees, toDateKey } from "../lib/format";
 import { parseAmount } from "../lib/validation";
+import { DURATION, transition } from "../lib/motion";
 import { COLORS, FONT_MONO } from "../theme";
 
 type Status = "ok" | "near" | "over";
@@ -143,6 +149,7 @@ function BudgetRow({
   category,
   color,
   pace,
+  projected,
   onEdit,
   onViewTransactions,
   onDelete,
@@ -151,12 +158,22 @@ function BudgetRow({
   category?: Category;
   color?: string;
   pace: number | null;
+  projected: number | null; // forecast spend by month end, when there is one
   onEdit: () => void;
   onViewTransactions: () => void;
   onDelete: () => void;
 }) {
   const status = statusOf(b.spent, b.amount);
   const remaining = b.amount - b.spent;
+  // With a forecast the tick shows where the month is likely to end; without one,
+  // where an even pace would put you today. Never both on one bar.
+  const tick =
+    projected !== null
+      ? { at: Math.min(projected / b.amount, 1), label: `Likely ${formatINR(Math.round(projected))} by month end`, opacity: 1 }
+      : pace !== null
+        ? { at: pace, label: "Even pace for today", opacity: 0.55 }
+        : null;
+  const onPaceOver = projected !== null && projected > b.amount;
   return (
     <Box className="budget-row" sx={{ py: 2, ...rowSx }}>
       <Stack direction="row" alignItems="center" gap={1.5} mb={1.25}>
@@ -176,19 +193,21 @@ function BudgetRow({
       </Stack>
       <Box position="relative">
         <Meter value={b.spent / b.amount} color={STATUS[status].color} track={STATUS[status].track} label={`${category?.name} budget used`} />
-        {pace !== null && (
-          <Tooltip title="Even pace for today">
+        {tick && (
+          <Tooltip title={tick.label}>
             <Box
+              aria-label={tick.label}
               sx={{
                 position: "absolute",
                 top: -3,
                 bottom: -3,
-                left: `${pace * 100}%`,
+                left: `${tick.at * 100}%`,
                 width: 2,
                 ml: "-1px",
                 background: COLORS.ink,
                 borderRadius: 1,
-                opacity: 0.55,
+                opacity: tick.opacity,
+                transition: transition("left", DURATION.slow),
               }}
             />
           </Tooltip>
@@ -205,6 +224,14 @@ function BudgetRow({
           {remaining >= 0 ? `${formatINR(remaining)} left` : `${formatINR(-remaining)} over`}
         </Typography>
       </Stack>
+      {onPaceOver && (
+        <Stack direction="row" alignItems="center" gap={0.5} mt={0.5} sx={{ color: remaining < 0 ? COLORS.negative : COLORS.warning }}>
+          <TrendingUpRoundedIcon sx={{ fontSize: 15 }} />
+          <Typography fontSize={12.5} fontWeight={600} sx={{ fontVariantNumeric: "tabular-nums" }}>
+            On pace for {formatINR(Math.round(projected))} by month end
+          </Typography>
+        </Stack>
+      )}
     </Box>
   );
 }
@@ -227,8 +254,12 @@ export default function Budgets() {
   const categories = useApi(listCategories, []);
   const budgets = useApi(async () => ({ key: monthKey, items: await listBudgets(month, year) }), [monthKey]);
   const spendRows = useApi(async () => ({ key: monthKey, items: await getSpendByCategory(month, year) }), [monthKey]);
+  // The forecast exists for this month and later (a past month is a 422).
+  const showForecast = !isPastMonth(month, year);
+  const forecast = useApi(async () => (showForecast ? { key: monthKey, data: await getForecast(month, year) } : null), [monthKey]);
 
   const editor = useDialog<{ budget: Budget | null; categoryId?: number }>();
+  const suggester = useDialog<null>();
   const [copyError, setCopyError] = useState<string | null>(null);
   const [copying, setCopying] = useState(false);
 
@@ -236,6 +267,14 @@ export default function Budgets() {
   const categoryById = useMemo(() => new Map((categories.data ?? []).map((c) => [c.id, c])), [categories.data]);
   const spend = useMemo(() => new Map((spendRows.data?.items ?? []).map((r) => [r.category_id, r.amount])), [spendRows.data]);
   const budgetedIds = useMemo(() => new Set((budgets.data?.items ?? []).map((b) => b.category_id)), [budgets.data]);
+  // Projected month-end spend per category, only when it's for the month on screen.
+  const projectedBy = useMemo(
+    () =>
+      forecast.data && forecast.data.key === monthKey
+        ? new Map(forecast.data.data.by_category.map((c) => [c.category_id, c.projected]))
+        : null,
+    [forecast.data, monthKey]
+  );
 
   const rows = useMemo(
     () => [...(budgets.data?.items ?? [])].sort((a, b) => b.spent / b.amount - a.spent / a.amount),
@@ -258,6 +297,7 @@ export default function Budgets() {
   const reload = () => {
     budgets.reload();
     spendRows.reload();
+    forecast.reload();
   };
 
   async function copyPreviousMonth() {
@@ -321,6 +361,9 @@ export default function Budgets() {
         actions={
           <>
             <MonthSwitcher month={month} year={year} onChange={setMonth} />
+            <Button variant="outlined" startIcon={<TipsAndUpdatesOutlinedIcon />} onClick={() => suggester.show()}>
+              Suggest budgets
+            </Button>
             <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => editor.show({ budget: null })}>
               Add budget
             </Button>
@@ -345,6 +388,9 @@ export default function Budgets() {
                 <Stack direction="row" gap={1.5} justifyContent="center" flexWrap="wrap">
                   <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => editor.show({ budget: null })}>
                     Add budget
+                  </Button>
+                  <Button variant="outlined" startIcon={<TipsAndUpdatesOutlinedIcon />} onClick={() => suggester.show()}>
+                    Suggest budgets
                   </Button>
                   <Button variant="outlined" onClick={copyPreviousMonth} disabled={copying}>
                     {copying ? "Copying…" : "Copy last month's"}
@@ -411,12 +457,31 @@ export default function Budgets() {
             </Panel>
           </Reveal>
 
+          {/* ---------- Month-end forecast (this month and later) ---------- */}
+          {showForecast && (
+            <Reveal index={1} sx={{ mb: 3 }}>
+              <ForecastPanel
+                month={month}
+                year={year}
+                variant="budgets"
+                categories={categories.data}
+                forecast={{ data: forecast.data?.data, loading: forecast.loading, error: forecast.error, reload: forecast.reload }}
+              />
+            </Reveal>
+          )}
+
           <Box sx={{ display: "grid", gap: 3, gridTemplateColumns: { xs: "1fr", lg: "2fr 1fr" }, alignItems: "start" }}>
             {/* ---------- Per-category budgets ---------- */}
-            <Reveal index={1}>
+            <Reveal index={2}>
               <Panel
                 title="By category"
-                subtitle={pace !== null ? "The tick on each bar is where an even pace would put you today." : undefined}
+                subtitle={
+                  projectedBy
+                    ? "The tick on each bar is where you're likely to end the month."
+                    : pace !== null
+                      ? "The tick on each bar is where an even pace would put you today."
+                      : undefined
+                }
               >
                 {ready ? (
                   <Box key={budgets.data!.key} className="cs-fade" sx={{ ...listSx, ...refetchSx(loading) }}>
@@ -428,6 +493,7 @@ export default function Budgets() {
                             category={categoryById.get(b.category_id)}
                             color={colors.get(b.category_id)}
                             pace={pace}
+                            projected={projectedBy?.get(b.category_id) ?? null}
                             onEdit={() => editor.show({ budget: b })}
                             onViewTransactions={() => navigate(`/transactions?category_id=${b.category_id}&${monthRange}`)}
                             onDelete={() => remove(b)}
@@ -443,7 +509,7 @@ export default function Budgets() {
             </Reveal>
 
             {/* ---------- Spending with no budget ---------- */}
-            <Reveal index={2}>
+            <Reveal index={3}>
               <Panel title="Not budgeted" subtitle="Spending in categories without a limit.">
                 {!ready ? (
                   <SkeletonRows rows={3} />
@@ -497,6 +563,17 @@ export default function Budgets() {
           reload();
           toast(action === "created" ? "Budget added" : "Budget updated");
         }}
+      />
+
+      <SuggestBudgetsDialog
+        key={`suggest-${suggester.key}`}
+        open={suggester.open}
+        month={month}
+        year={year}
+        categories={categories.data ?? []}
+        budgets={budgets.data?.key === monthKey ? budgets.data.items : []}
+        onClose={suggester.close}
+        onSaved={reload}
       />
     </>
   );

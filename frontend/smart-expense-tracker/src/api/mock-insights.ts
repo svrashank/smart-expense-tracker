@@ -32,16 +32,16 @@ export const portfolio: { target: AllocationTarget } = {
 // ---------------- Date and money helpers (same rules as ./index.ts) ----------------
 
 const pad = (n: number) => String(n).padStart(2, "0");
-const dateKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const localDay = (iso: string) => dateKey(new Date(iso));
-const localMonth = (iso: string) => localDay(iso).slice(0, 7);
-const monthKey = (month: number, year: number) => `${year}-${pad(month)}`;
-const round1 = (n: number) => Math.round(n * 10) / 10;
-const round2 = (n: number) => Math.round(n * 100) / 100;
+export const dateKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export const localDay = (iso: string) => dateKey(new Date(iso));
+export const localMonth = (iso: string) => localDay(iso).slice(0, 7);
+export const monthKey = (month: number, year: number) => `${year}-${pad(month)}`;
+export const round1 = (n: number) => Math.round(n * 10) / 10;
+export const round2 = (n: number) => Math.round(n * 100) / 100;
 const sum = (rows: { amount: number }[]) => rows.reduce((total, r) => total + r.amount, 0);
-const DAY_MS = 86_400_000;
+export const DAY_MS = 86_400_000;
 
-interface Month {
+export interface Month {
   month: number;
   year: number;
   key: string; // YYYY-MM
@@ -49,7 +49,7 @@ interface Month {
   end: Date; // last day, 23:59:59.999
 }
 
-function monthAt(month: number, year: number, shift = 0): Month {
+export function monthAt(month: number, year: number, shift = 0): Month {
   const start = new Date(year, month - 1 + shift, 1);
   const m = start.getMonth() + 1;
   const y = start.getFullYear();
@@ -60,7 +60,7 @@ const monthName = (m: Month) => m.start.toLocaleDateString("en-IN", { month: "lo
 const rangeQuery = (from: Date, to: Date) => `date_from=${dateKey(from)}&date_to=${dateKey(to)}`;
 
 // Totals for one calendar month, from the same rows the dashboard sums.
-function totals(key: string) {
+export function totals(key: string) {
   let income = 0;
   let expenses = 0;
   const byCategory = new Map<number, number>();
@@ -77,7 +77,7 @@ function totals(key: string) {
 
 // The first month with any transaction. Rules that compare against earlier months
 // only run when those months are on record.
-function firstDataMonth(): string | null {
+export function firstDataMonth(): string | null {
   let first: string | null = null;
   for (const t of db.transactions) {
     const k = localMonth(t.date);
@@ -86,10 +86,10 @@ function firstDataMonth(): string | null {
   return first;
 }
 
-const hasData = (m: Month, first: string | null) => first !== null && m.key >= first;
+export const hasData = (m: Month, first: string | null) => first !== null && m.key >= first;
 
 // Account balance at the end of a month: opening balance plus everything up to then.
-function balanceAt(accountId: number, end: Date) {
+export function balanceAt(accountId: number, end: Date) {
   const account = db.accounts.find((a) => a.id === accountId);
   if (!account) return 0;
   let balance = account.opening_balance;
@@ -100,15 +100,15 @@ function balanceAt(accountId: number, end: Date) {
   return balance;
 }
 
-const holdingValue = (h: Holding) => h.units * h.current_price;
-const holdingInvested = (h: Holding) => h.units * h.avg_buy_price;
+export const holdingValue = (h: Holding) => h.units * h.current_price;
+export const holdingInvested = (h: Holding) => h.units * h.avg_buy_price;
 const LIQUID_FUNDS = new Set(["Liquid", "Overnight", "Money Market"]);
-const isLiquidFund = (h: Holding) => h.asset_class === "debt" && h.asset_type === "mutual_fund" && LIQUID_FUNDS.has(h.sub_category ?? "");
+export const isLiquidFund = (h: Holding) => h.asset_class === "debt" && h.asset_type === "mutual_fund" && LIQUID_FUNDS.has(h.sub_category ?? "");
 
 // ---------------- Pattern matching on descriptions ----------------
 
-const CARD_INTEREST = /finance charge|interest charge|late (payment )?fee|overlimit/i;
-const BANK_FEE = /sms (alert )?charge|annual fee|card fee|atm (withdrawal )?charge|cash withdrawal charge|min(imum)? balance|non[- ]maintenance|service charge|gst on charges/i;
+export const CARD_INTEREST = /finance charge|interest charge|late (payment )?fee|overlimit/i;
+export const BANK_FEE = /sms (alert )?charge|annual fee|card fee|atm (withdrawal )?charge|cash withdrawal charge|min(imum)? balance|non[- ]maintenance|service charge|gst on charges/i;
 const FOOD_DELIVERY = /swiggy|zomato|eatsure|domino|magicpin/i;
 const FEE_KINDS: [RegExp, string][] = [
   [/sms/i, "SMS alerts"],
@@ -117,7 +117,7 @@ const FEE_KINDS: [RegExp, string][] = [
   [/min(imum)? balance|non[- ]maintenance/i, "minimum balance"],
 ];
 
-const text = (t: Transaction) => `${t.description} ${t.note ?? ""}`;
+export const text = (t: Transaction) => `${t.description} ${t.note ?? ""}`;
 
 // ---------------- Recurring payments ----------------
 
@@ -132,14 +132,14 @@ const CADENCES: { cadence: Cadence; min: number; max: number; perYear: number; m
 // under this much a month. Rent and EMIs are bigger; utility bills vary.
 const SUBSCRIPTION_LIMIT = 5000;
 
-interface Detected extends RecurringPayment {
+export interface Detected extends RecurringPayment {
   changed_on: string | null; // first charge at the new price
   fixed: boolean; // at most two distinct amounts in the run
 }
 
 // Same merchant, similar amount (within 15% of the latest charge), regular gaps,
 // at least 3 times, and still active (the next charge isn't long overdue).
-function detectRecurring(until: Date): Detected[] {
+export function detectRecurring(until: Date): Detected[] {
   const groups = new Map<string, Transaction[]>();
   for (const t of db.transactions) {
     if (t.type !== "expense" || new Date(t.date) > until) continue;
@@ -224,13 +224,13 @@ export function recurringPayments(): RecurringPayment[] {
 // a plausible monthly SIP for each imported, non-liquid mutual fund as what's been
 // invested in it spread over 3 years, rounded to ₹500. The backend will read real
 // SIP amounts from the CAS transaction history instead.
-function estimatedMonthlySip() {
+export function estimatedMonthlySip() {
   return db.holdings
     .filter((h) => h.source === "import" && h.asset_type === "mutual_fund" && !isLiquidFund(h))
     .reduce((total, h) => total + Math.max(500, Math.round(holdingInvested(h) / 36 / 500) * 500), 0);
 }
 
-function allocation() {
+export function allocation() {
   const byClass = new Map<AssetClass, number>();
   let total = 0;
   for (const h of db.holdings) {
@@ -241,7 +241,7 @@ function allocation() {
   return { byClass, total };
 }
 
-const CLASS_LABELS: Record<AssetClass, string> = {
+export const CLASS_LABELS: Record<AssetClass, string> = {
   equity: "Equity",
   debt: "Debt",
   hybrid: "Hybrid",
@@ -287,6 +287,9 @@ interface Context {
   byCategory: Map<number, number>;
   recent: Month[]; // the selected month and the two before it that are on record
   avgSavings: number | null; // 3-month average of income − expenses
+  // From the advice snapshot (B-65), so this check and every advice view show the same
+  // emergency-fund months. The backend builds insights on top of the snapshot too.
+  reserve: { liquid: number; essential: number } | null;
 }
 
 function savingsRateCheck(c: Context): HealthCheck {
@@ -317,10 +320,25 @@ function emergencyFundCheck(c: Context): HealthCheck {
     key: "emergency_fund" as const,
     label: "Emergency fund",
     unit: "months" as const,
-    target: 6,
+    // From the financial profile (6 by default), so Insights and advice agree.
+    target: db.financialProfile.emergency_months_target,
     why: "An emergency fund gets you through a job loss or a big bill without borrowing. Six months of essential spending is the usual rule of thumb.",
-    how: "Money in bank and cash accounts plus liquid funds, divided by your average monthly spend in Essential categories (rent, groceries, bills, health) over the last 3 months.",
+    how: "Money in bank, cash and wallet accounts plus liquid funds, divided by your average monthly spend in Essential categories (rent, groceries, bills, health) over the 3 full months before this one.",
   };
+  if (c.reserve) {
+    const { liquid, essential } = c.reserve;
+    if (!hasData(c.m, c.first) || essential <= 0) {
+      return unknownCheck(base, "Import a few months of transactions to see how long your savings would last.");
+    }
+    const months = liquid / essential;
+    return {
+      ...base,
+      status: statusFor(months, base.target, base.target / 2),
+      value: round1(months),
+      breakdown: null,
+      summary: `${formatINR(Math.round(liquid))} you can reach quickly would cover about ${round1(months)} months of essential spending (${formatINR(Math.round(essential))} a month).`,
+    };
+  }
   const essentialIds = new Set(db.categories.filter((cat) => cat.type === "expense" && cat.necessity === "high").map((cat) => cat.id));
   const essentialByMonth = c.recent.map((m) => {
     let n = 0;
@@ -339,7 +357,7 @@ function emergencyFundCheck(c: Context): HealthCheck {
   const months = liquid / essential;
   return {
     ...base,
-    status: statusFor(months, 6, 3),
+    status: statusFor(months, base.target, base.target / 2),
     value: round1(months),
     breakdown: null,
     summary: `${formatINR(Math.round(liquid))} you can reach quickly would cover about ${round1(months)} months of essential spending (${formatINR(Math.round(essential))} a month).`,
@@ -444,7 +462,7 @@ function investingCheck(c: Context): HealthCheck {
 }
 
 // Same formula as the Goals page, so "needed each month" matches.
-function goalNeed(goal: (typeof db.goals)[number], today: Date) {
+export function goalNeed(goal: (typeof db.goals)[number], today: Date) {
   const remaining = Math.max(0, goal.target_amount - goal.saved_amount);
   const [y, mo, d] = goal.target_date.split("-").map(Number);
   const target = new Date(y, mo - 1, d);
@@ -776,14 +794,14 @@ function portfolioInsights(period: string): Insight[] {
 
 // ---------------- Report ----------------
 
-export function insightsReport(month: number, year: number): InsightsReport {
+export function insightsReport(month: number, year: number, reserve: Context["reserve"] = null): InsightsReport {
   const m = monthAt(month, year);
   const first = firstDataMonth();
   const { income, expenses, byCategory } = totals(m.key);
   const recent = [0, 1, 2].map((i) => monthAt(month, year, -i)).filter((p) => hasData(p, first));
   const recentTotals = recent.map((p) => totals(p.key));
   const avgSavings = recent.length > 0 && hasData(m, first) ? recentTotals.reduce((n, t) => n + t.income - t.expenses, 0) / recent.length : null;
-  const c: Context = { m, first, income, expenses, byCategory, recent, avgSavings };
+  const c: Context = { m, first, income, expenses, byCategory, recent, avgSavings, reserve };
 
   const checks = [savingsRateCheck(c), emergencyFundCheck(c), needsWantsCheck(c), creditCardCheck(c), investingCheck(c), goalPaceCheck(c)];
   // A month with nothing recorded gets the portfolio checks only.

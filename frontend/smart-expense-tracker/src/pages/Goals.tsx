@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Box, Button, Collapse, Fade, Skeleton, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import FlagOutlinedIcon from "@mui/icons-material/FlagOutlined";
@@ -7,6 +8,7 @@ import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
 import SavingsOutlinedIcon from "@mui/icons-material/SavingsOutlined";
 import RemoveCircleOutlineRoundedIcon from "@mui/icons-material/RemoveCircleOutlineRounded";
+import TimelineRoundedIcon from "@mui/icons-material/TimelineRounded";
 import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
 import Stat from "../components/Stat";
@@ -169,8 +171,10 @@ function GoalCard({
   onWithdraw,
   onEdit,
   onDelete,
+  onSimulate,
 }: {
   goal: Goal;
+  onSimulate: () => void;
   onAddMoney: () => void;
   onWithdraw: () => void;
   onEdit: () => void;
@@ -193,6 +197,7 @@ function GoalCard({
         <RowMenu
           label={`Actions for ${goal.name}`}
           items={[
+            { label: "Simulate", icon: <TimelineRoundedIcon />, onClick: onSimulate },
             { label: "Withdraw", icon: <RemoveCircleOutlineRoundedIcon />, onClick: onWithdraw },
             { label: "Edit", icon: <EditOutlinedIcon />, onClick: onEdit },
             { label: "Delete", icon: <DeleteOutlineRoundedIcon />, onClick: onDelete, danger: true },
@@ -235,6 +240,7 @@ function GoalCard({
 
 export default function Goals() {
   const toast = useToast();
+  const navigate = useNavigate();
   const goals = useApi(listGoals, []);
   const editor = useDialog<Goal>();
   const money = useDialog<{ goal: Goal; mode: "add" | "withdraw" }>();
@@ -256,9 +262,14 @@ export default function Goals() {
         title="Goals"
         subtitle="What you're saving towards, and what it takes to get there."
         actions={
-          <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => editor.show(null)}>
-            New goal
-          </Button>
+          <>
+            <Button variant="outlined" onClick={() => navigate("/insights?tab=what-if")}>
+              What if…
+            </Button>
+            <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => editor.show(null)}>
+              New goal
+            </Button>
+          </>
         }
       />
 
@@ -347,6 +358,7 @@ export default function Goals() {
                     <Reveal index={i + 1}>
                       <GoalCard
                         goal={g}
+                        onSimulate={() => navigate(`/insights?tab=what-if&goal_id=${g.id}`)}
                         onAddMoney={() => money.show({ goal: g, mode: "add" })}
                         onWithdraw={() => money.show({ goal: g, mode: "withdraw" })}
                         onEdit={() => editor.show(g)}

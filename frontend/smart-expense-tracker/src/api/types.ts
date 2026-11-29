@@ -540,5 +540,7 @@ export interface TransactionAlert {
   transaction_ids: number[];
   title: string; // "Possible double charge at Swiggy"
   body: string; // "Two charges of ₹486 four minutes apart on 12 Nov."
+  // Link to the flagged rows, e.g. "/transactions?search=Swiggy&date_from=2026-11-12&date_to=2026-11-12"
+  action: { label: string; to: string } | null;
   created_at: string;
 }

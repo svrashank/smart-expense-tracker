@@ -3,6 +3,7 @@
 // the rules in ./mock-insights.ts, computed from the same store as ./index.ts. To
 // wire an endpoint, replace the body and keep the signature.
 import * as engine from "./mock-insights";
+import * as advice from "./mock-advice";
 import { ApiError } from "./errors";
 import type { AllocationTarget, AssetClass, InsightsReport, RecurringPayment, YearReview } from "./types";
 
@@ -20,7 +21,8 @@ function fail(message: string, status = 400): Promise<never> {
 // Health checklist plus insight cards for one month. Dismissed cards are left out.
 export async function getInsights(month: number, year: number): Promise<InsightsReport> {
   if (!Number.isInteger(month) || month < 1 || month > 12 || !Number.isInteger(year)) return fail("Pick a valid month.", 422);
-  return respond(engine.insightsReport(month, year));
+  const snap = advice.snapshot(month, year);
+  return respond(engine.insightsReport(month, year, { liquid: snap.liquid_balance, essential: snap.essential_monthly }));
 }
 
 // POST /api/v1/insights/{id}/dismiss → 204

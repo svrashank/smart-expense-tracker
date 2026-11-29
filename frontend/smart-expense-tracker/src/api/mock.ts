@@ -1,7 +1,7 @@
 // In-memory stand-in for the backend. Seeded so every reload shows the same data,
 // and generated relative to today so "this month" always has activity. Delete this
 // file once every function in ./index.ts calls the real API.
-import type { AccountIn, Budget, Category, Goal, Holding, Transaction, User } from "./types";
+import type { AccountIn, Budget, Category, FinancialProfile, Goal, Holding, Transaction, User } from "./types";
 
 type StoredAccount = AccountIn & { id: number };
 type StoredBudget = Omit<Budget, "spent">;
@@ -164,8 +164,50 @@ function generateInsightExtras(firstId: number): Transaction[] {
   return rows.map((row, i) => ({ ...row, id: firstId + i }));
 }
 
+// Rows the unusual-charge alerts look for (docs/FEATURES.md Track D #6), all within
+// the last 45 days: a double charge minutes apart, an amount far above a merchant's
+// usual, a large first payment to a new merchant and a bank fee. Like the extras
+// above, they use their own random stream and come last, so no earlier row changes.
+function generateAdviceExtras(firstId: number, history: Transaction[]): Transaction[] {
+  const r = mulberry32(20261201);
+  const rows: Omit<Transaction, "id">[] = [];
+  const add = (d: Date, category_id: number, description: string, amount: number, account_id: number, note: string | null = null) => {
+    if (d > now) return;
+    rows.push({ type: "expense", amount, description, category_id, account_id, date: d.toISOString(), mode_of_purchase: "online", note, import_id: null });
+  };
+  const daysAgo = (n: number, hour: number, minute: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - n, hour, minute);
+
+  // Two identical Swiggy charges 4 minutes apart, earlier this month when possible.
+  const doubleDay = now.getDate() > 3 ? new Date(now.getFullYear(), now.getMonth(), now.getDate() - 3, 13, 5) : daysAgo(3, 13, 5);
+  add(doubleDay, 1, "Swiggy", 486, 1);
+  add(new Date(doubleDay.getTime() + 4 * 60_000), 1, "Swiggy", 486, 1);
+
+  // A party order far above the usual at a restaurant: over 3× the median of its past
+  // charges and over ₹1,000. Food & Dining, so it doesn't start a new category spike.
+  const past = history.filter((t) => t.description === "Meghana Foods").map((t) => t.amount).sort((a, b) => a - b);
+  const usual = past.length ? past[Math.floor(past.length / 2)] : 600;
+  add(daysAgo(11, 20, 20 + Math.floor(r() * 30)), 1, "Meghana Foods", Math.max(1600, Math.ceil((usual * 3.6) / 10) * 10), 1, "Party order");
+
+  // A first payment to an electronics store, in the previous month (so this month's
+  // Shopping budget keeps its story) and at most 45 days ago.
+  const back = daysAgo(25, 18, 40);
+  const bigBuy = back.getMonth() === now.getMonth() ? new Date(now.getFullYear(), now.getMonth(), 0, 18, 40) : back;
+  add(bigBuy, 4, "Croma", 24990, 1, "Noise-cancelling headphones");
+
+  // An ATM fee a week ago.
+  add(daysAgo(7, 11, 10 + Math.floor(r() * 40)), 12, "ATM withdrawal charges", 23.6, 1, "Over the free limit");
+
+  rows.sort((a, b) => a.date.localeCompare(b.date));
+  return rows.map((row, i) => ({ ...row, id: firstId + i }));
+}
+
 const baseTransactions = generateTransactions();
-export const transactions: Transaction[] = [...baseTransactions, ...generateInsightExtras(baseTransactions.length + 1)];
+const insightExtras = generateInsightExtras(baseTransactions.length + 1);
+export const transactions: Transaction[] = [
+  ...baseTransactions,
+  ...insightExtras,
+  ...generateAdviceExtras(baseTransactions.length + insightExtras.length + 1, [...baseTransactions, ...insightExtras]),
+];
 
 export const budgets: StoredBudget[] = [-1, 0].flatMap((offset, i) => {
   const d = monthsFromNow(offset, 1);
@@ -250,6 +292,19 @@ export const holdings: Holding[] = [
   { id: 7, name: "SBI Fixed Deposit", symbol: null, ...manual, asset_type: "fixed_deposit", asset_class: "debt", sub_category: "Fixed Deposit", platform: "SBI", plan: null, units: 1, avg_buy_price: 100000, current_price: 104250, xirr: null, updated_at: updated },
   { id: 12, name: "Public Provident Fund", symbol: null, ...manual, asset_type: "other", asset_class: "debt", sub_category: "PPF", platform: "SBI", plan: null, units: 1, avg_buy_price: 150000, current_price: 168400, xirr: null, updated_at: updated },
 ];
+
+// The financial profile (B-66). Nothing is filled in until the user saves it once;
+// advice uses defaults until then. Read by ./mock-advice.ts and ./mock-insights.ts.
+export const financialProfile: FinancialProfile = {
+  birth_year: null,
+  dependents: 0,
+  employment: null,
+  risk_comfort: null,
+  tax_regime: null,
+  emergency_months_target: 6,
+  monthly_income_override: null,
+  updated_at: null,
+};
 
 let lastId = 1000;
 export const nextId = () => ++lastId;
