@@ -64,6 +64,14 @@ export const COLORS = Object.fromEntries((Object.keys(LIGHT) as ColorToken[]).ma
 export const CATEGORY_PALETTE = CATEGORIES_LIGHT.map((_, i) => `var(--cs-cat-${i + 1})`);
 export const OTHER_COLOR = "var(--cs-other)";
 
+// The literal values per scheme. Components use COLORS; this is for theme.test.ts,
+// which checks every contrast pair in both schemes so a token edit can't quietly
+// break readability.
+export const SCHEMES = {
+  light: { tokens: LIGHT, categories: CATEGORIES_LIGHT, other: OTHER_LIGHT },
+  dark: { tokens: DARK, categories: CATEGORIES_DARK, other: OTHER_DARK },
+} as const;
+
 // A token at partial opacity, e.g. tint(COLORS.accent, 0.5). Works on the CSS
 // variables above (MUI's alpha() needs a literal colour, so don't use it on them).
 export const tint = (color: string, amount: number) => `color-mix(in srgb, ${color} ${Math.round(amount * 100)}%, transparent)`;
