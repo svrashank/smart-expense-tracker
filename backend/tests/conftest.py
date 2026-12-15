@@ -4,18 +4,22 @@ What it does, in order:
 1. Points the app at the test database instead of the dev one (get_db swap).
 2. Creates all tables once before the test run, drops them after.
 3. Empties every table after each test, so tests can't affect each other.
-4. Provides fixtures tests can ask for by name: `client`, `user`, `logged_in_client`.
+4. Gives every test its own empty in-memory Redis (get_redis swap), so the
+   tests need no Redis server and login counters never leak between tests.
+5. Provides fixtures tests can ask for by name: `client`, `user`, `logged_in_client`,
+   `fake_redis`.
 """
 
 from collections.abc import AsyncGenerator
 
 import pytest
+from fakeredis import FakeAsyncRedis, FakeServer
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker
 
-from app.api.deps import get_db
+from app.api.deps import get_db, get_redis
 from app.core.config import settings
 from app.main import app
 from app.models import Base
@@ -72,7 +76,18 @@ async def empty_tables() -> AsyncGenerator[None, None]:
         await conn.execute(text(f"TRUNCATE {table_names} RESTART IDENTITY CASCADE"))
 
 
-# 4. Fixtures that tests ask for by naming them as parameters.
+# 4. A fresh fake Redis per test. Its own FakeServer means no state is shared
+#    with any other test. Tests that want to look inside Redis ask for it by name.
+@pytest.fixture(autouse=True)
+async def fake_redis() -> AsyncGenerator[FakeAsyncRedis, None]:
+    fake = FakeAsyncRedis(server=FakeServer(), decode_responses=True)
+    app.dependency_overrides[get_redis] = lambda: fake
+    yield fake
+    app.dependency_overrides.pop(get_redis, None)
+    await fake.aclose()
+
+
+# 5. Fixtures that tests ask for by naming them as parameters.
 
 
 @pytest.fixture

@@ -33,3 +33,8 @@ def decode_access_token(token: str) -> str | None:
         return None
     subject = payload.get("sub")
     return subject if isinstance(subject, str) else None
+
+
+def generate_dummy_password_hash() -> str:
+    """Generate a dummy password hash for timing attack mitigation."""
+    return pwd_context.hash("dummy_password")

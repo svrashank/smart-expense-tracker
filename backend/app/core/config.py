@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     TEST_DATABASE_URL: str | None = None
     TEST_POSTGRES_DB: str | None = None
     REDIS_URL: str
+    LOGIN_MAX_FAILS_PER_EMAIL: int = 5
+    LOGIN_MAX_FAILS_PER_IP: int = 20
+    LOGIN_WINDOW_SECONDS: int = 900
 
 
 settings = Settings()

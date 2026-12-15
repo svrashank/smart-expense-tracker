@@ -4,7 +4,7 @@ from collections.abc import AsyncGenerator
 from typing import Annotated
 
 import redis.asyncio as redis
-from fastapi import Depends
+from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.cookies import AuthCookie
@@ -40,3 +40,13 @@ async def get_redis() -> redis.Redis:
 
 
 RedisDep = Annotated[redis.Redis, Depends(get_redis)]
+
+
+def get_ip_from_request(request: Request) -> str:
+    """The client's IP, from the connection (not from any header).
+
+    Behind a reverse proxy this is the proxy's address until uvicorn runs with
+    --proxy-headers (Phase 5). `client` is None only for odd ASGI servers; they
+    then share one IP counter rather than crash the login.
+    """
+    return request.client.host if request.client is not None else "unknown"
