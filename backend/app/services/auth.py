@@ -36,6 +36,7 @@ async def authenticate(db: AsyncSession, email: str, password: str, ip: str, red
     if user is None or not password_verified:
         await _increment_login_counter(email, ip, redis)
         raise InvalidCredentials()
+    await reactivate_account
     await _reset_login_counter(email, redis)
     return user
 
@@ -52,7 +53,8 @@ async def get_user_from_token(db: AsyncSession, token: str) -> User | None:
     user_id = decode_access_token(token)
     if user_id is None or not user_id.isdigit():
         return None
-    return await users_crud.get_by_id(db, int(user_id))
+    user = users_crud.get_by_id(db, int(user_id))
+    return user if user.is_active == True else None
 
 
 async def _check_login_limits(email: str, ip: str, redis: Redis) -> None:

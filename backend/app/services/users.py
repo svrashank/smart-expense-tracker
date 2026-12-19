@@ -39,3 +39,10 @@ async def update_user(db: AsyncSession, user: User, user_update: UserUpdate) -> 
     # instead of letting UserOut trigger a lazy load, which async can't do.
     await db.refresh(user)
     return user
+
+
+async def deactivate_account(db: AsyncSession, user: User, password: str) -> None:
+    if not verify_password(password, user.password_hash):
+        raise IncorrectPassword()
+    await users_crud.update(db, user, is_active=False)
+    await db.commit()

@@ -3,7 +3,7 @@ from fastapi import APIRouter, Response
 from app.api.cookies import clear_auth_cookie
 from app.api.deps import CurrentUser, SessionDep
 from app.models import User
-from app.schemas.users import UserDelete, UserOut, UserUpdate
+from app.schemas.users import UserDeactivate, UserDelete, UserOut, UserUpdate
 from app.services import users as users_service
 
 router = APIRouter()
@@ -26,3 +26,11 @@ async def delete_me(
 @router.patch("/me", response_model=UserOut)
 async def update_me(body: UserUpdate, current_user: CurrentUser, db: SessionDep) -> User:
     return await users_service.update_user(db, current_user, body)
+
+
+@router.post("/me/deactivate", status_code=204)
+async def deactivate_me(
+    body: UserDeactivate, current_user: CurrentUser, response: Response, db: SessionDep
+) -> None:
+    await users_service.deactivate_account(db, current_user, body.password)
+    clear_auth_cookie(response)

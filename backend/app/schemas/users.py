@@ -39,3 +39,8 @@ class UserUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str | None = None
     fullname: str | None = None
+
+
+class UserDeactivate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    password: str
