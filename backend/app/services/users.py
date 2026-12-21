@@ -46,3 +46,8 @@ async def deactivate_account(db: AsyncSession, user: User, password: str) -> Non
         raise IncorrectPassword()
     await users_crud.update(db, user, is_active=False)
     await db.commit()
+
+
+async def reactivate_account(db: AsyncSession, user: User) -> None:
+    await users_crud.update(db, user, is_active=True)
+    await db.commit()

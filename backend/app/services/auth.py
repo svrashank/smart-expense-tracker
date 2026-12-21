@@ -17,6 +17,7 @@ from app.core.security import (
 )
 from app.crud import users as users_crud
 from app.models import User
+from app.services.users import reactivate_account
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +37,8 @@ async def authenticate(db: AsyncSession, email: str, password: str, ip: str, red
     if user is None or not password_verified:
         await _increment_login_counter(email, ip, redis)
         raise InvalidCredentials()
-    await reactivate_account
+    if not user.is_active:
+        await reactivate_account(db, user)
     await _reset_login_counter(email, redis)
     return user
 
@@ -51,10 +53,19 @@ async def login(db: AsyncSession, email: str, password: str, ip: str, redis: Red
 
 async def get_user_from_token(db: AsyncSession, token: str) -> User | None:
     user_id = decode_access_token(token)
-    if user_id is None or not user_id.isdigit():
+    if user_id is None:
         return None
-    user = users_crud.get_by_id(db, int(user_id))
-    return user if user.is_active == True else None
+
+    try:
+        user_id = int(user_id)
+    except ValueError:
+        return None
+
+    user = await users_crud.get_by_id(db, user_id)
+    if user is None or not user.is_active:
+        return None
+
+    return user
 
 
 async def _check_login_limits(email: str, ip: str, redis: Redis) -> None:
