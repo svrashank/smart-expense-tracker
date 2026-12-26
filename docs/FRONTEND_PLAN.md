@@ -42,6 +42,8 @@ Switching a screen to the real API means changing one function in `src/api/`. Th
 
 ### Run it
 
+On a new laptop, create the second folder first: run `git worktree add ../centsible-frontend calm-consistent-ui` in this repo, then `npm ci` in `centsible-frontend/frontend/smart-expense-tracker/`.
+
 Your usual folder still shows the old frontend, so use both folders:
 
 ```bash
