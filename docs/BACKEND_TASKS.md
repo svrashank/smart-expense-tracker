@@ -1,14 +1,52 @@
-# Backend Tasks
+# Backend tasks: the exact rules
 
-You write these. Claude coaches, and `/code-review` reviews against the **acceptance criteria** below (see `REVIEW_GUIDE.md`). The hints point you in a direction. They are not solutions.
+**This isn't your to-do list.** Yours is `LEARNING_PLAN.md`. This is the spec that Claude builds from and that both of us look things up in: every endpoint, its rules, and what its tests must prove. The frontend is built against the same rules, so a change here changes both sides.
 
-**API shapes for every endpoint:** `docs/SCREENS.md` + `frontend/smart-expense-tracker/src/api/types.ts`. The frontend already calls these through a mock layer, so match them and the screens go live.
+- **Shapes:** `docs/SCREENS.md` and `frontend/smart-expense-tracker/src/api/types.ts`.
+- **Hints** are in here, but nobody shows them to you unless you ask. Say "hint" during a lesson.
+- **Running the tests:** `.env` points at the Docker host `db`, so plain `pytest` can't reach the database. From `docker/`: `docker compose run --rm --no-deps backend sh -c "pip install -q -r requirements-dev.txt; pytest -q"`.
+- **Task IDs** (B-20, D-8) stay inside `docs/`. They never go in branch names, commits or pull requests.
 
-Tick a box only after the review approves the task. Mention the task ID in your commit message (e.g. `B-04: split security module`) so the reviewer knows what to check.
+## Who builds what
 
-**Running the tests:** `.env` points at the Docker host `db`, so plain `pytest` from WSL can't reach the database. From `docker/`: `docker compose run --rm --no-deps backend sh -c "pip install -q -r requirements-dev.txt; pytest -q"`. Run `ruff check` and `ruff format --check` from `backend/` with the venv.
+"Alone" means a checkpoint: no hints and no AI.
 
-Each phase has its own suggested order. (Phase 0's was B-02 → B-01 → B-03 → B-04 → B-05 → B-06 → B-09 → B-08 → B-10 → B-07 → B-11, all done.)
+| Task | What it is | You | Claude | Milestone |
+|---|---|---|---|---|
+| B-20 | Categories | Signup in one transaction (lesson 1), safe create (lesson 2) | The rest | 1 |
+| B-22 | Ownership | The test that tries every route as the wrong user (lesson 3) | Adds each new route to it | 1 |
+| B-23 | Accounts | The balances query (lesson 4) | The rest | 1 |
+| B-21 | Transactions | The index (lesson 5), cursor pagination (lesson 6) | The rest | 1 |
+| B-33 | Budgets | **All of it, alone** (checkpoint 1) | | 1 |
+| B-17 | Sessions you can cancel | All of it (lesson 8) | | 2 |
+| B-16 | Cookie settings, CSRF | The attack and the `Origin` check (lesson 9) | Settings per environment | 2 |
+| B-19 | Change password | **All of it, alone** (checkpoint 2) | | 2 |
+| B-41 | Upload | All of it (lesson 14) | Attack files to test with | 3 |
+| B-42 | Statement parsers | The interface, CSV, your own bank (lesson 15) | Column mapping, more banks | 3 |
+| B-47 | Background worker | All of it (lesson 16) | Its container | 3 |
+| B-43 | Duplicates, merchants, transfers | Duplicate protection (lesson 17) | Merchant names, transfers | 3 |
+| B-45 | Review, commit, undo | **Commit and undo, alone** (checkpoint 3) | The review endpoints | 3 |
+| B-40, B-44, B-46 | Import tables, categorising, clean-up | | All of it | 3 |
+| B-30, B-31, B-32 | Dashboard | The queries (lesson 18) | The endpoints | 4 |
+| B-37 | Cached summary | All of it (lesson 19) | | 4 |
+| B-34 | Goals | Contributions (lesson 20) | The rest | 4 |
+| B-36, B-60, B-61, B-62, B-64, B-65, B-66 | Health check, insight cards, recurring payments, consistency tests | | All of it | 4 |
+| B-73 | Assistant | All of it (lesson 23) | The chat screen | 5 |
+| B-35, B-50 to B-53, B-63, B-67 to B-72 | Investments, advice, year in review | | All of it | After v1 |
+
+Lessons 7, 10–13, 21 and 22 aren't tied to one feature, so they have no task here.
+
+## Claude's list of small jobs
+
+Found along the way. None of these is yours.
+
+- [ ] **Emails keep their capital letters.** Sign up as `Asha@…` and you can't log in as `asha@…`, because login needs an exact match. Store them in lowercase and make the unique index ignore case
+- [ ] Tests for deactivating and reactivating an account (put off in December)
+- [ ] `.env` still has three `COOKIE_…` lines from the paused cookie work. `Settings` refuses keys it doesn't know, so the backend can't start outside Docker. Claude will ask before touching that file
+- [ ] One Python version everywhere: the local venv is 3.10, the image is 3.11
+- [ ] Test tools aren't in the dev image, so each test run installs them again
+- [ ] A real README. It's empty today
+- [ ] `passlib` is no longer maintained. FastAPI's own docs have moved to `pwdlib`. Switch before the app goes live
 
 ---
 
@@ -122,7 +160,7 @@ Each phase has its own suggested order. (Phase 0's was B-02 → B-01 → B-03 �
 
 ## Phase 1: Auth hardening
 
-**Suggested order:** B-14 → B-12 → B-18 → B-16 → B-15 → B-17 → B-19 → the exit checklist at the end of this phase. (B-19 depends on D-5, which B-17 decides.)
+B-17, B-16 and B-19 are lessons 8 and 9 and checkpoint 2. All three must be done before the app goes live in milestone 2.
 
 Full write-ups for B-15…B-19 added by Claude on 2026-11-29.
 
@@ -156,7 +194,7 @@ Full write-ups for B-15…B-19 added by Claude on 2026-11-29.
 
 **Hints:** for tests, override `get_redis` with a fake client (look up `fakeredis`, which has an async version) so they don't need a real server. Behind a reverse proxy (Phase 5), `request.client.host` is the proxy's address: look up uvicorn `--proxy-headers` and `--forwarded-allow-ips`, and why you must never trust `X-Forwarded-For` from anyone except your own proxy.
 
-### [ ] B-16 Cookie settings per environment + CSRF stance
+### [ ] B-16 Cookie settings per environment + CSRF stance (lesson 9)
 **Acceptance criteria**
 - `Settings` gains `ENVIRONMENT` (`local` / `production`) and the cookie flags (`COOKIE_SECURE`, `COOKIE_SAMESITE`, `COOKIE_DOMAIN`), with safe defaults (secure on, `lax`, no domain). `api/cookies.py` reads them instead of its constants
 - The app **refuses to start** when `ENVIRONMENT=production` and `COOKIE_SECURE` is false (a pydantic `model_validator` on `Settings`). A misconfigured deploy should crash loudly, not leak cookies over plain HTTP
@@ -164,12 +202,12 @@ Full write-ups for B-15…B-19 added by Claude on 2026-11-29.
 - **CSRF stance, written down** in a short "Security" section in `ARCHITECTURE.md`: SameSite=Lax cookie + frontend and API on the same site (Phase 5) + no state change on `GET` + a CORS allowlist. Then add the defence-in-depth check production frameworks use: for `POST` / `PUT` / `PATCH` / `DELETE`, if an `Origin` header is present and isn't in the allowlist → 403 `BAD_ORIGIN`
 - Tests: a `POST` with a foreign `Origin` → 403 · with the frontend's origin → normal · with no `Origin` (curl, tests) → normal
 
-**Hints:** browsers treat `http://localhost` as a secure context, so `Secure` cookies already work in local dev. That's why login works today with `COOKIE_SECURE = True`. Why does SameSite=Lax alone stop a cross-site form `POST` from carrying the cookie, and what's left for the `Origin` check to catch? (Think about sibling subdomains.)
+**Hints (only when asked):** browsers treat `http://localhost` as a secure context, so `Secure` cookies already work in local dev. That's why login works today with `COOKIE_SECURE = True`. Why does SameSite=Lax alone stop a cross-site form `POST` from carrying the cookie, and what's left for the `Origin` check to catch? (Think about sibling subdomains.)
 
-### [ ] B-17 Decide D-5 (session tokens), then build it
-**Decide first.** Both options are production patterns:
+### [ ] B-17 Sessions you can cancel (lesson 8)
+**D-5, default: option A.** Both are used in production. This is why A fits us better:
 
-| | A. One access cookie + revocation (recommended) | B. Short access token + refresh token |
+| | A. One access cookie + revocation (our choice) | B. Short access token + refresh token |
 |---|---|---|
 | How | Keep one httponly JWT cookie (e.g. 7 days). Add `users.token_version`, put it in the JWT, and compare it on every request | Access JWT lasts ~15 min; a refresh token (30 days, random, **stored hashed** in a table) mints new ones at `POST /auth/refresh`, and is rotated each time |
 | Log out everywhere / after a password change | Bump `token_version`: every old cookie dies at once | Delete the user's refresh tokens. Access tokens live until they expire (≤ 15 min) |
@@ -184,7 +222,7 @@ Recommendation: **A**. Refresh tokens mainly help when the access token sits in 
 - `POST /auth/logout-all` (logged in) bumps the version and clears the cookie
 - Tests: an old token stops working after the version bumps · logout-all → 401 on the next request with the old cookie
 
-### [ ] B-18 Deactivate vs delete account ← next
+### [x] B-18 Deactivate vs delete account ✅ code done 2026-12-21 (commit `2ebf0e1` on `deactivate-account`); tests deferred, to write with Phase 2 tests
 **Decided (2026-12-15):** keep `POST /users/me/delete` (no `DELETE` with a body), and reactivation is option 1: logging in with the right password reactivates the account.
 **Endpoints**
 - `POST /users/me/deactivate` body `{password}` → 204, clears the cookie
@@ -197,7 +235,7 @@ Recommendation: **A**. Refresh tokens mainly help when the access token sits in 
 - Delete removes the user and every row they own through DB-level `ondelete="CASCADE"` (B-07)
 - Tests: a deactivated user's cookie → 401 · data is still there after deactivating · after delete, every table has zero rows for that user · wrong password → 403 for both
 
-### [ ] B-19 Change password
+### [ ] B-19 Change password (checkpoint 2)
 **Endpoint:** `POST /users/me/password` body `{current_password, new_password}` → 204. The frontend already calls it (on mock data today).
 
 **Acceptance criteria**
@@ -223,10 +261,10 @@ Go through these together before ticking Phase 1:
 
 Contracts drafted by Claude on 2026-11-29. Shapes are in `types.ts` (`Category`, `Account`, `Transaction`, `TransactionPage`), and the frontend already calls them through mocks in `src/api/index.ts`. Push back on anything before you start a task. Changing a line here is cheap, but changing it after the frontend is wired is not.
 
-**Suggested order:** B-20 → B-23 → B-21 → B-22. Accounts come before transactions because `transactions.account_id` needs the `accounts` table to exist.
+**Order:** B-20, B-22 for categories, B-23, then B-21. Accounts come before transactions because `transactions.account_id` needs the `accounts` table to exist. B-22 grows with every new route.
 
 **Applies to all four tasks**
-- **The API field is `id`.** The models use `category_id` / `transaction_id` as primary keys, but responses send `id` (like `UserOut`). You can either rename the columns to `id` in the migration (recommended: then a foreign key reads `categories.id`, the same as `users.id`) or map them in the `Out` schema. Pick one and use it everywhere.
+- **The API field is `id`.** The models use `category_id` / `transaction_id` as primary keys, but responses send `id` (like `UserOut`). You can either rename the columns to `id` in the migration (recommended: then a foreign key reads `categories.id`, the same as `users.id`) or map them in the `Out` schema. Pick one and use it everywhere. **Decided (2026-12-23): rename to `id`.** Done for every table: `categories` (migration `3f4399a52f4e`), `transactions`, `budgets`, `goals` (`7a1c2e9d4b10`).
 - **Money goes out as a JSON number** (`1250.5`), not the string Pydantic v2 makes from a `Decimal` by default. Coming in, it's validated as a `Decimal` with at most 2 decimal places and a value that fits `Numeric(12,2)`.
 - **Another user's row is a 404,** for every `{id}` route. It's never a 403, because a 403 would confirm the row exists.
 - **Foreign ids in a request body** (`category_id`, `account_id`) must belong to the current user. A missing id and someone else's id get the **same 422** (`INVALID_CATEGORY` / `INVALID_ACCOUNT`), so nobody can probe which ids exist. This is the classic IDOR (insecure direct object reference) hole: the route checks who owns the transaction but forgets to check who owns the category it points at.
@@ -234,7 +272,9 @@ Contracts drafted by Claude on 2026-11-29. Shapes are in `types.ts` (`Category`,
 - **New error codes** go in `core/exceptions.py` and are mapped in `api/errors.py`: `NOT_FOUND` 404, `CATEGORY_EXISTS` 409, `CATEGORY_IN_USE` 409, `ACCOUNT_EXISTS` 409, `INVALID_CATEGORY` 422, `INVALID_ACCOUNT` 422. Each `detail` is a sentence the user can act on, because the UI shows it as-is.
 - **Strings are trimmed** before validation and uniqueness checks. An all-spaces name is empty.
 
-### [ ] B-20 Categories CRUD + seeded defaults (D-1: per-user)
+### [ ] B-20 Categories CRUD + seeded defaults (D-1: per-user) ← in progress
+**Progress (25 Dec):** the tables, migrations, schemas, queries and the list of 12 defaults are written and committed. Lesson 1 connects them to signup. The backend's 23 tests pass with these changes.
+
 **Endpoints**
 - `GET /categories` → `Category[]`, ordered by type, then name
 - `POST /categories` body `{name, type, necessity}` → 201 `Category`
@@ -251,7 +291,7 @@ Contracts drafted by Claude on 2026-11-29. Shapes are in `types.ts` (`Category`,
 - Changing `type` on a category that has transactions → 409 `CATEGORY_IN_USE`. Under D-8 option B (see B-21) that change would quietly turn every one of those expenses into income
 - Tests: the 12 defaults exist after signup · duplicate name in a different case → 409 · delete in use → 409 · user B can't read, edit or delete user A's category (404)
 
-**Hints:** the existing `UniqueConstraint("user_id", "name")` is case-sensitive. What does a unique index on `lower(name)` give you that a service-side check can't? (Two requests at the same moment.) Look up SQLAlchemy `Index(..., func.lower(...), unique=True)`.
+**Hints (only when asked):** the existing `UniqueConstraint("user_id", "name")` is case-sensitive. What does a unique index on `lower(name)` give you that a service-side check can't? (Two requests at the same moment.) Look up SQLAlchemy `Index(..., func.lower(...), unique=True)`.
 
 ### [ ] B-23 Accounts CRUD with computed balance (D-3)
 **Endpoints**
@@ -270,12 +310,12 @@ Contracts drafted by Claude on 2026-11-29. Shapes are in `types.ts` (`Category`,
 - `opening_balance` may be negative. On a credit card, negative means money already owed (`SCREENS.md` assumption #9)
 - Tests: balance matches a hand-computed fixture · deleting an account leaves its transactions with `account_id = null` · user B gets a 404 on user A's account
 
-**Hints:** an account with no transactions must still show up with `balance = opening_balance`. Which join type keeps it, and what does `SUM` return over zero rows? (Look up `coalesce`.)
+**Hints (only when asked):** an account with no transactions must still show up with `balance = opening_balance`. Which join type keeps it, and what does `SUM` return over zero rows? (Look up `coalesce`.)
 
-### [ ] B-21 Transactions CRUD (decide D-8 first)
-**Decide D-8 first: is `type` stored on the transaction, or derived from its category?**
+### [ ] B-21 Transactions CRUD
+**D-8, default: option B, the type comes from the category.** The two options side by side:
 
-| | A. Store it and validate it | B. Derive it from the category (recommended) |
+| | A. Store it and validate it | B. Derive it from the category (our choice) |
 |---|---|---|
 | Model | New `transactions.type` column + migration | No change: your model already has no `type` column |
 | Input | The client sends `type`, and a mismatch with the category → 422 | The client doesn't send it. If it's sent, it's ignored |
@@ -295,6 +335,7 @@ B is the usual way to handle this: don't store a fact you can derive, unless you
 
 **Acceptance criteria**
 - **Pagination:** `page` ≥ 1 (default 1) and `page_size` 1–100 (default 20). Anything outside that → 422. A page past the end is an empty `items` list, not an error
+- **Lesson 6 replaces page numbers with a cursor:** `?limit=20&cursor=…` → `{items, next_cursor, total, totals}`. `next_cursor` is `null` on the last page, and a cursor that can't be read → 422. `total` and `totals` stay as they are. The Transactions screen switches to a "Show older" button in the same release
 - **Order:** `date` newest first, then `id` newest first. The `id` tie-break matters: without it, two rows with the same timestamp can swap between pages, so one shows up twice and another never shows
 - **`total` and `totals`** cover **every row matching the filters**, not only the current page. The Transactions page's summary strip shows them. Use one aggregate query (`SUM(...) FILTER (WHERE ...)` or `CASE`), not a Python loop over all rows
 - **`search`:** a case-insensitive substring match over `description` and `note`. Escape `%` and `_` in the user's text before building the `ILIKE` pattern, so that searching "100%" doesn't match everything
@@ -303,13 +344,13 @@ B is the usual way to handle this: don't store a fact you can derive, unless you
 - `category_id` and `account_id` must be the current user's (the IDOR rule above)
 - Tests: filters combine correctly (type + category + date range) · the `date_to` boundary at 23:59 IST · totals ignore pagination · `page_size=101` → 422 · searching `"%"` matches only rows that contain `%`
 
-**Hints:** build the query once with all the filters, then reuse it twice: `.order_by().limit().offset()` for the page, and `func.count()` / `func.sum()` over the same filters for the totals. In crud that's one function that returns the filtered `select`, plus two that use it. How do you turn "Oct 31 in IST" into a `timestamptz` bound? (Hint: compare against midnight IST at the start of **Nov 1**, using `<`.)
+**Hints (only when asked):** build the query once with all the filters, then reuse it twice: `.order_by().limit().offset()` for the page, and `func.count()` / `func.sum()` over the same filters for the totals. In crud that's one function that returns the filtered `select`, plus two that use it. How do you turn "Oct 31 in IST" into a `timestamptz` bound? (Hint: compare against midnight IST at the start of **Nov 1**, using `<`.)
 
-### [ ] B-22 Ownership tests
+### [ ] B-22 Ownership tests (lesson 3)
 - For every route in B-20, B-21 and B-23: user B gets a 404 reading, editing or deleting user A's row, and a 422 when pointing their own transaction at A's category or account
 - One parametrised test can cover many routes. A list of `(method, path)` pairs is enough
 
-## Phase 3: Dashboard & planning (blocked on Phase 2)
+## Phase 3: Dashboard & planning
 
 Contracts written by Claude on 2026-11-29. Shapes are in `types.ts` (`DashboardSummary`, `CashFlowPoint`, `CategorySpend`, `Budget`, `Goal`, `Holding`), and the frontend already calls them through mocks in `src/api/index.ts`, which compute them the same way.
 
@@ -326,7 +367,7 @@ Contracts written by Claude on 2026-11-29. Shapes are in `types.ts` (`DashboardS
 - Each `*_change_pct` compares with last month: `(now − before) / |before| × 100`, rounded to 1 decimal. It's `null` when `before` is 0, because "up ∞%" isn't a number anyone can use. The balance a month ago is `balance − (this month's income − this month's expenses)`
 - Tests with a fixture spanning two months: hand-computed totals, the `null` case, and a transaction at 23:59 IST on the last day counted in the right month
 
-**Hints:** this is the first of several aggregates (B-31, B-32, B-65). Put "income and expenses between two instants" in crud as one reusable function, and you won't need to write it again.
+**Hints (only when asked):** this is the first of several aggregates (B-31, B-32, B-65). Put "income and expenses between two instants" in crud as one reusable function, and you won't need to write it again.
 
 ### [ ] B-31 Cash flow
 **Endpoint:** `GET /dashboard/cash-flow?months=7` → `CashFlowPoint[]` = `[{month: "YYYY-MM", income, expenses}]`, oldest first, ending with the current month.
@@ -337,7 +378,7 @@ Contracts written by Claude on 2026-11-29. Shapes are in `types.ts` (`DashboardS
 - One grouped query (`GROUP BY` month), not one query per month
 - Tests: a month with no data comes back as zeros · the order is oldest first · `months=25` → 422
 
-**Hints:** group by `date_trunc('month', date AT TIME ZONE 'Asia/Kolkata')`. Why does the `AT TIME ZONE` matter for a row at 00:30 IST on the 1st? Fill the empty months in Python, or look up Postgres `generate_series`.
+**Hints (only when asked):** group by `date_trunc('month', date AT TIME ZONE 'Asia/Kolkata')`. Why does the `AT TIME ZONE` matter for a row at 00:30 IST on the 1st? Fill the empty months in Python, or look up Postgres `generate_series`.
 
 ### [ ] B-32 Spend by category
 **Endpoint:** `GET /dashboard/spend-by-category?month=&year=` → `CategorySpend[]` = `[{category_id, amount}]`, expenses only, largest first. Categories with no spending are left out.
@@ -347,7 +388,7 @@ Contracts written by Claude on 2026-11-29. Shapes are in `types.ts` (`DashboardS
 - One `GROUP BY category_id` query over that month's expenses
 - Tests: income is never included · the order is largest first · another user's spending never shows up
 
-### [ ] B-33 Budgets + spent vs limit
+### [ ] B-33 Budgets + spent vs limit (checkpoint 1)
 **Endpoints**
 - `GET /budgets?month=&year=` → `Budget[]` = `[{id, category_id, month, year, amount, spent}]`
 - `POST /budgets` body `{category_id, month, year, amount}` → 201 `Budget`
@@ -375,7 +416,7 @@ Contracts written by Claude on 2026-11-29. Shapes are in `types.ts` (`DashboardS
 - `name` 1–50 characters (the model has no length yet, so add it in the migration). `description` ≤ 500 characters or null. `target_amount` > 0. A new goal's `target_date` must be in the future
 - Tests: contributions add up · over-withdrawal → 422 · two concurrent contributions both count (two sessions, `asyncio.gather`)
 
-**Hints:** look up `SELECT ... FOR UPDATE` (`with_for_update()` in SQLAlchemy). What exactly goes wrong if two requests both read `saved_amount = 100`, both add 50, and both write?
+**Hints (only when asked):** look up `SELECT ... FOR UPDATE` (`with_for_update()` in SQLAlchemy). What exactly goes wrong if two requests both read `saved_amount = 100`, both add 50, and both write?
 
 ### [ ] B-35 Holdings CRUD (manual)
 **Endpoints**
@@ -391,6 +432,14 @@ Contracts written by Claude on 2026-11-29. Shapes are in `types.ts` (`DashboardS
 - `asset_class` is required, because the allocation views (B-52) group by it. Suggest a default from `asset_type` in the service (stock → equity, gold → gold), but let the client override it: an equity mutual fund and a liquid fund are both `mutual_fund`
 - Tests: validation for each rule above · `plan` on a stock → 422 · user B can't see A's holdings
 
+### [ ] B-37 Cached dashboard summary (lesson 19)
+**Acceptance criteria**
+- One Redis key per user and month, expiring after 5 minutes as a safety net
+- Every write that changes the totals clears it: adding, editing or deleting a transaction, committing or undoing an import, changing an account's opening balance
+- It's cleared **after** the commit. Clear it before, and another request can put the old number straight back
+- If Redis is down, compute the answer and log a warning, the same choice as the login limiter
+- Tests: the second read runs no SQL · add an expense → the new total straight away · user B's change leaves A's cache alone
+
 ### [ ] B-36 Phase 3 consistency test
 - One fixture user with two months of data. The dashboard summary, cash flow, spend by category and budgets `spent` must all report the **same** month totals. This is what catches two queries quietly disagreeing about month bounds
 
@@ -400,14 +449,14 @@ Contracts written by Claude on 2026-11-29. Shapes are in `types.ts` (`DashboardS
 
 Feature design: `FEATURES.md` Track A. Endpoints and shapes: `SCREENS.md` → "Statement import" + `types.ts`. The frontend is already built against these on mock data.
 
-**Where the code goes (inside the fixed layout):** parsers are pure functions with no DB access, one module per source, so they're easy to test with real files. Suggested: `services/importers/` (`base.py` with the shared row shape, `generic.py`, `hdfc.py`, …, `merchant.py`, `categorise.py`). Confirm this with Claude before starting. It adds a sub-package inside `services/`, it doesn't change the structure.
+**Where the code goes (inside the fixed layout):** parsers are pure functions with no DB access, one module per source, so they're easy to test with real files. They go in `services/importers/` (`base.py` with the shared row shape, `generic.py`, `hdfc.py`, …, `merchant.py`, `categorise.py`). This adds a sub-package inside `services/` and doesn't change the structure.
 
 ### [ ] B-40 Import models + migration
 **Acceptance criteria**
 - Tables for import batches, staging rows, category rules and the user's saved templates. All user-scoped with `ondelete="CASCADE"`
 - `transactions.import_id` (nullable FK, `ondelete="SET NULL"`) and a column that makes duplicate detection a fast indexed lookup (e.g. a reference/fingerprint)
 - A hand-checked migration with a working `downgrade()`
-**Hints:** what should happen to a transaction if its batch row is deleted? What's the cheapest query that answers "have I seen this UPI ref on this account before"?
+**Hints (only when asked):** what should happen to a transaction if its batch row is deleted? What's the cheapest query that answers "have I seen this UPI ref on this account before"?
 
 ### [ ] B-41 Upload endpoint (untrusted files) 🔴
 **Acceptance criteria**
@@ -415,14 +464,14 @@ Feature design: `FEATURES.md` Track A. Endpoints and shapes: `SCREENS.md` → "S
 - Rejects over 10 MB (413) and wrong types (415) **before** parsing. Over 5,000 rows → 422
 - Error bodies use the existing `{code, detail}` shape: `WRONG_PASSWORD`, `UNREADABLE_FILE`, `WRONG_TEMPLATE`
 - Tests: too big, wrong type, wrong password, another user's `account_id` → 404
-**Hints:** look up `UploadFile` and `python-multipart`. Why isn't the file extension enough to trust? What does an `.xlsx` (a zip) let an attacker do (zip bombs)? `openpyxl` read-only mode.
+**Hints (only when asked):** look up `UploadFile` and `python-multipart`. Why isn't the file extension enough to trust? What does an `.xlsx` (a zip) let an attacker do (zip bombs)? `openpyxl` read-only mode.
 
 ### [ ] B-42 Parsers: generic + 2 banks
 **Acceptance criteria**
 - Generic CSV/XLS(X) with a `ColumnMapping`: header-row detection (banks put account info above the table), debit/credit or single signed amount, the listed date formats. `save_as` stores a personal template
 - Two bank templates built from **your own real exports** (numbers changed), each with a test that parses the fixture and checks the row count and totals
 - Reconciliation: `opening + credits − debits == closing` sets `reconciled`
-**Hints:** SBI's ".xls" is really tab-separated text. Store money as `Decimal` from the first moment; never `float("1,24,500.00")`.
+**Hints (only when asked):** SBI's ".xls" is really tab-separated text. Store money as `Decimal` from the first moment; never `float("1,24,500.00")`.
 
 ### [ ] B-43 Merchant extraction, duplicates, transfers (D-9)
 **Acceptance criteria**
@@ -430,14 +479,14 @@ Feature design: `FEATURES.md` Track A. Endpoints and shapes: `SCREENS.md` → "S
 - Duplicates: same account, amount, ±1 day and same reference (or same normalised narration). Re-uploading an overlapping statement creates nothing new
 - Transfers (card bill payment, self transfer, SIP/NACH to brokers/AMCs) flagged and `include=false`
 - Table-driven tests: one line per real narration → expected merchant/flags
-**Hints:** `pytest.mark.parametrize` was made for this. Regexes per family beat one giant regex.
+**Hints (only when asked):** `pytest.mark.parametrize` was made for this. Regexes per family beat one giant regex.
 
 ### [ ] B-44 Categorisation stage 1 + rules (D-11)
 **Acceptance criteria**
 - Order: user rules → the user's own history for that merchant → keyword list → none. Each result carries `category_source` and a `reason` sentence
 - Rules CRUD, `GET /rules/match?text=`, `apply_to_existing` returns how many transactions changed
 - The keyword list lives in one data file you can extend without code changes
-**Hints:** this is plain Python with no ML. Keep it a pure function `categorise(row, rules, history) -> Suggestion`, so tests need no DB.
+**Hints (only when asked):** this is plain Python with no ML. Keep it a pure function `categorise(row, rules, history) -> Suggestion`, so tests need no DB.
 
 ### [ ] B-45 Review, commit, undo
 **Acceptance criteria**
@@ -445,13 +494,27 @@ Feature design: `FEATURES.md` Track A. Endpoints and shapes: `SCREENS.md` → "S
 - Commit is one DB transaction (rule 4: only the service commits), inserts in bulk, sets `import_id`, and returns 409 when run twice or while included rows lack a category
 - Undo deletes exactly that batch's transactions
 - Tests: commit twice → 409 · undo leaves other data alone · user B can't see user A's batch (404)
-**Hints:** what happens if the server crashes halfway through a commit? Why does one transaction make that safe?
+**Hints (only when asked):** what happens if the server crashes halfway through a commit? Why does one transaction make that safe?
+
+### [ ] B-47 Background worker (lesson 16)
+**Why:** reading a long statement takes longer than a web request should, and a crash halfway must not lose it.
+
+**Contract:** `POST /imports` answers 202 with the batch in `status: "processing"`. The screen asks `GET /imports/{id}` once a second until it's `ready` or `failed` (with an `error` sentence).
+
+**Acceptance criteria**
+- A `jobs` table: `kind`, `payload`, `status` (`queued`, `running`, `done`, `failed`), `attempts`, `run_at`, `locked_until`, `last_error`, with an index for "next job that's due"
+- Workers claim a job with `SELECT … FOR UPDATE SKIP LOCKED` in a short transaction, so two of them never hold the same one
+- If a worker dies, its job is free again once `locked_until` has passed
+- A job that fails is retried up to 5 times, waiting longer each time with a bit of randomness. Then it's marked `failed` and kept, so somebody can look at it
+- **The file waits in Redis** under a random key that expires after 15 minutes, with saving to disk turned off (D-16). It never goes into the `jobs` table, where backups would copy it. A PDF password is used in the request to unlock the file and is never stored
+- On shutdown, a worker finishes its current job first
+- Tests: 2 workers and 100 jobs, each done once · a worker killed mid-job → the other finishes it · a job that always fails stops after 5 tries
 
 ### [ ] B-46 Housekeeping
 **Acceptance criteria**
 - Staging rows are deleted after commit, and uncommitted batches after 7 days (D-12)
 - Uploads are rate-limited per user
-**Hints:** you don't need a scheduler yet. A cleanup on each new upload is enough for v1.
+**How:** no scheduler needed yet. A clean-up on each new upload is enough for v1.
 
 ---
 
@@ -467,7 +530,7 @@ Full write-ups for B-50…B-53 added by Claude on 2026-11-29. B-35 already creat
 - `allocation_targets`: one row per user (`user_id` is the primary key) with a percentage per asset class. Until the user saves one, the API returns the default 60 equity / 30 debt / 10 gold (`SCREENS.md`), **without** inserting a row
 - A hand-checked migration with a working `downgrade()`
 
-**Hints:** a row per user with one column per asset class, or one row per (user, asset class)? Which one makes "the values sum to 100" easier to enforce, and which one survives a new asset class being added?
+**Hints (only when asked):** a row per user with one column per asset class, or one row per (user, asset class)? Which one makes "the values sum to 100" easier to enforce, and which one survives a new asset class being added?
 
 ### [ ] B-51 CAS import
 **Endpoints** (shapes `HoldingImport`, `HoldingImportRow`, `HoldingImportCommitResult` in `types.ts`):
@@ -483,7 +546,7 @@ Full write-ups for B-50…B-53 added by Claude on 2026-11-29. B-35 already creat
 - **Commit is one DB transaction:** create, update or remove holdings, and insert their `holding_transactions` (the B-50 unique constraint makes a re-import a no-op). Imported holdings get `source = "import"`. Committing twice → 409
 - Tests with **your own CAS, numbers changed:** the row count, the total value, and that re-importing the same file creates nothing new
 
-**Hints:** `casparser` can return the ISIN and AMFI code for each scheme. Which one is the stable key across fund renames?
+**Hints (only when asked):** `casparser` can return the ISIN and AMFI code for each scheme. Which one is the stable key across fund renames?
 
 ### [ ] B-52 XIRR + allocation target
 **Endpoints:** `xirr` is filled in on `GET /holdings`, and `GET` / `PUT /portfolio/target` → `AllocationTarget`.
@@ -495,16 +558,10 @@ Full write-ups for B-50…B-53 added by Claude on 2026-11-29. B-35 already creat
 - `PUT /portfolio/target`: whole numbers 0–100 per asset class that sum to exactly 100, otherwise 422 with a message saying what they sum to
 - Tests: known XIRR examples (compute a few by hand or in a spreadsheet's `XIRR`, to 0.01%) · no history → null · target that sums to 99 → 422
 
-**Hints:** Newton needs the derivative of the NPV function. Write it out on paper first. What starting guess would you pick, and why do some cash flows have no answer at all?
+**Hints (only when asked):** Newton needs the derivative of the NPV function. Write it out on paper first. What starting guess would you pick, and why do some cash flows have no answer at all?
 
-### [ ] B-53 Daily AMFI NAV refresh (D-14) — discuss the scheduler first
-**Decide first: where does a daily job run?**
-
-| Option | How | Catch |
-|---|---|---|
-| A. In the web process (APScheduler) | Starts with uvicorn | With N workers it runs N times, and a deploy can skip it |
-| B. A cron container (recommended for v1) | A tiny container in compose runs `python -m app.jobs.refresh_nav` daily | One more container, but the simplest thing that's correct |
-| C. A task queue (arq / Celery on the Redis you already have) | A worker process + a scheduler | The right tool once you have many background jobs. That's more than you need for one daily download |
+### [ ] B-53 Daily AMFI NAV refresh (D-14, D-15), after v1
+**Where it runs:** the worker from B-47 also runs scheduled jobs. A unique key on (job name, date) means it runs once a day however many workers there are. The other options were a scheduler inside the web process, which runs once per web worker and can be skipped by a deploy, or a separate cron container, which is simple but is one more thing to run. A ready-made library is fine later. Not `arq`: its maintainers only fix bugs now.
 
 **Acceptance criteria**
 - Download the **whole** public `NAVAll.txt` once (so nobody outside learns which funds anyone holds) with a timeout and one retry. Parse it and update `current_price` on every holding whose ISIN matches, for all users, in one transaction
@@ -513,7 +570,7 @@ Full write-ups for B-50…B-53 added by Claude on 2026-11-29. B-35 already creat
 - The job's code lives in `services/` (it's business logic). The entry point that the scheduler calls is a thin script
 - Tests use a saved snippet of `NAVAll.txt` (a few lines, semicolon-separated), never the network
 
-**Hints:** the file has two ISIN columns per scheme (growth, and payout/reinvestment). Which one matches what's in a CAS?
+**Hints (only when asked):** the file has two ISIN columns per scheme (growth, and payout/reinvestment). Which one matches what's in a CAS?
 
 ## Phase 4: Insights & advice
 
@@ -521,7 +578,7 @@ Rules, formulas and thresholds: `FEATURES.md` Tracks C and D. Endpoints: `SCREEN
 
 **Suggested order:** B-65 → B-66 → B-60 → B-61 → B-62 → B-67 → B-68 → B-64 → B-63 → B-70 → B-71 → B-69. The snapshot (B-65) comes first because every other task reads it.
 
-**Where the code goes (inside the fixed layout):** `services/advice/` with `snapshot.py` (builds the snapshot from crud queries), `rules/` (one small module per rule family, each a pure function), `registry.py` (the list of rules) and `waterfall.py`. Rules never touch the DB: they get a snapshot and a profile, and return findings. Confirm the layout with Claude before starting.
+**Where the code goes (inside the fixed layout):** `services/advice/` with `snapshot.py` (builds the snapshot from crud queries), `rules/` (one small module per rule family, each a pure function), `registry.py` (the list of rules) and `waterfall.py`. Rules never touch the DB: they get a snapshot and a profile, and return findings. 
 
 ### [ ] B-65 Financial snapshot service ⭐
 **Acceptance criteria**
@@ -530,13 +587,13 @@ Rules, formulas and thresholds: `FEATURES.md` Tracks C and D. Endpoints: `SCREEN
 - `months_of_data` is honest, and the fields that need 3 months come back as `null` when there isn't enough data
 - The dashboard summary (B-30) and the snapshot share the same queries (no copy-pasted SQL)
 - Tests on a fixture user with hand-computed expected numbers
-**Hints:** this is the "single source of truth" pattern. Ask of every number: "is there exactly one place that computes this?"
+**Hints (only when asked):** this is the "single source of truth" pattern. Ask of every number: "is there exactly one place that computes this?"
 
 ### [ ] B-66 Financial profile
 **Acceptance criteria**
 - `GET/PUT /users/me/financial-profile`, every field optional, validated (birth year in a sane range, dependents ≥ 0, target months 1–24)
 - `emergency_months_target` defaults from `employment` until the user sets it
-**Hints:** one-to-one with `users`. A separate table, or columns on `users`? Think about which one keeps `UserOut` clean.
+**Hints (only when asked):** one-to-one with `users`. A separate table, or columns on `users`? Think about which one keeps `UserOut` clean.
 
 ### [ ] B-67 Next best move
 **Acceptance criteria**
@@ -544,14 +601,14 @@ Rules, formulas and thresholds: `FEATURES.md` Tracks C and D. Endpoints: `SCREEN
 - Each move has a `reason`. `assumptions` lists the defaults used. `profile_complete` is false when the profile is empty
 - A surplus ≤ 0 returns a single `spend_less` move pointing at the category furthest above its usual level
 - Table-driven tests: card dues present, emergency fund full, no goals, negative surplus
-**Hints:** write the waterfall as a loop over ordered steps, each taking "money left" and returning "(move, money left)". Then a new step is one function, not a new `if` branch.
+**Hints (only when asked):** write the waterfall as a loop over ordered steps, each taking "money left" and returning "(move, money left)". Then a new step is one function, not a new `if` branch.
 
 ### [ ] B-68 Month-end forecast + upcoming bills
 **Acceptance criteria**
 - `GET /advice/forecast` (current or future month only, past → 422): spent so far + bills still due (from B-62) + median daily variable spend × days left. The range is the 25th–75th percentile of past stretches of the same number of days (single days are mostly ₹0, so their percentiles are useless), widened if needed to contain the projection
 - `daily` series and per-category projection vs budget; `upcoming` = next 14 days
 - Tests with a frozen "today"
-**Hints:** how do you make "today" testable? (Look up passing a clock in, or `freezegun`.)
+**Hints (only when asked):** how do you make "today" testable? (Look up passing a clock in, or `freezegun`.)
 
 ### [ ] B-69 What-if
 **Acceptance criteria**
@@ -559,7 +616,7 @@ Rules, formulas and thresholds: `FEATURES.md` Tracks C and D. Endpoints: `SCREEN
 - Return assumptions per asset class come from config and are listed in `assumptions`
 - Follows the model in `FEATURES.md` Track D #4 (SIPs → goals → money beyond the safety net invested at the target mix). With no changes, scenario equals baseline
 - Under 100 ms for a 30-year horizon (the UI calls it while sliders move)
-**Hints:** the request is a discriminated union (`kind`). Look up Pydantic's `Field(discriminator="kind")`.
+**Hints (only when asked):** the request is a discriminated union (`kind`). Look up Pydantic's `Field(discriminator="kind")`.
 
 ### [ ] B-70 Budget suggestions
 **Acceptance criteria:** `GET /budgets/suggestions` per the rules in Track D #5, each with a `reason`; categories with a typical month under ₹250 are left out (no one needs a budget for SMS charges).

@@ -216,7 +216,7 @@ Build order: 1–3 together (they share the snapshot), then 4, then 5–6 (small
 
 ## Track E: Polish and motion
 
-The product should feel calm and quick. One motion system for every page (tokens, page transitions, staggered reveals, count-up numbers, animated meters and charts, list add/remove, skeleton loaders, toasts). It respects "reduce motion". The spec is in `DESIGN.md`.
+The product should feel calm and quick. Things move only when your place in the app or your money changes, and they always move the same way. It respects "reduce motion". The rules are in `DESIGN.md` §2, and the reasons in `FRONTEND_PLAN.md`.
 
 ---
 
@@ -249,12 +249,9 @@ All of these were accepted as recommended on 2026-11-29.
 
 ## Build order
 
-The frontend is built ahead on the mock API (see `SCREENS.md`), so the screens exist before the backend does. You build the backend, with Claude coaching. Order, after Phase 2 transactions/accounts:
+The screens already exist on sample data, so this is only about the backend. The current order and dates are in `PROJECT_PLAN.md`, and who builds what is in `BACKEND_TASKS.md`.
 
-1. **Import v1** (B-40…B-46): generic CSV + 2 banks + rules + undo. *This makes the app usable.*
-2. **Advice foundation** (B-65 snapshot, B-66 profile), then **insights v1** (B-60…B-62) on top of it.
-3. **Next best move + forecast** (B-67, B-68).
-4. **Investments import** (B-50…B-53): holdings fields, CAS import, AMFI prices, target allocation.
-5. What-if, budget suggestions, alerts (B-69…B-71), year in review (B-63).
-6. Remaining banks, Google Pay, card PDFs, the classifier (stage 2).
-7. Tax-free gains harvesting (B-72), then Ask Centsible (B-73).
+1. **Import** (B-40 to B-47): CSV, two banks, rules, undo, background worker. *This is what makes the app worth using.*
+2. **Advice foundation** (B-65 snapshot, B-66 profile), then the **health check, insight cards and recurring payments** (B-60 to B-62) on top of it.
+3. **Ask Centsible** (B-73), starting with three tools.
+4. After v1: next best move and forecast (B-67, B-68), investments and CAS import (B-35, B-50 to B-53), what-if, budget suggestions and alerts (B-69 to B-71), year in review (B-63), more banks, and tax-free gains (B-72).

@@ -1,70 +1,97 @@
 # Design spec
 
-_Last updated: 2026-11-29 · Owner: Claude (frontend)_ · What each feature does and why: `FEATURES.md` · Endpoints: `SCREENS.md`
+_Last updated: 2026-12-25 · Owner: Claude (frontend)_ · What each feature does and why: `FEATURES.md` · Endpoints: `SCREENS.md` · Why it changed: `FRONTEND_PLAN.md`
 
-This is the reference for building any frontend page. If a page disagrees with this file, the page is wrong.
+This is the reference for building any frontend page. If a page disagrees with this file, the page is wrong. Where a wireframe in §4 disagrees with §1 or §2, §1 and §2 win.
 
-## 1. Design language (already in the app, keep it)
+## 1. Design language
 
-- **Feel:** a calm, editorial money notebook. Warm paper background, ink text, one green accent. Thin borders, no shadows on cards, small radii (4–6px). Quiet, never playful.
-- **Type:** `FONT_SERIF` (Fraunces) for page titles, panel titles, dialog titles and empty-state titles only. `FONT_SANS` (Inter) for everything else. `FONT_MONO` (IBM Plex Mono) for amounts in lists and tables, chart ticks and dates in tables. Every number that can change gets `fontVariantNumeric: "tabular-nums"`.
-- **Colour:** only tokens from `src/theme.ts` (`COLORS`, `CATEGORY_PALETTE`, `OTHER_COLOR`). Don't write hex values in pages.
-- **Light and dark (added 2026-11-29):** every token has a light and a dark value in `theme.ts`. `COLORS.x` is a `var(--cs-x)` reference, and MUI sets `<html data-color-scheme>`, so components never branch on the theme. The user picks System / Light / Dark in Settings → Profile → Appearance (stored per browser under `cs-mode`; an inline script in `index.html` applies it before the first paint). Rules:
-  - For partial opacity use `tint(COLORS.x, 0.5)` (CSS `color-mix`). Never MUI's `alpha()` or a hex suffix like `` `${COLORS.x}99` ``: neither works on a CSS variable.
-  - Shadows use `tint(COLORS.shadow, …)`. Quiet filled areas (the forecast range) use `COLORS.fillSubtle`, not a faded `border`.
-  - Dark is a warm charcoal (`bg #1A1816`, cards `#24211D`), not an inversion. The same hues are stepped lighter. Text pairs clear 4.5:1 and chart marks 3:1 in both schemes.
-  - The dark category palette is the same hue per slot as the light one, lighter, and keeps the slots' relative lightness. It passes the dataviz validator on `#24211D` (worst adjacent colour-blind ΔE 11.0, normal vision 20.2). Re-run the validator for **both** modes before changing either column.
-  - Inverted surfaces (ink background, like the bulk-action bar and primary buttons) flip too: they're dark-on-light in light mode and light-on-dark in dark mode. Hover on them mixes in `COLORS.bg`.
-  - Green `accent` = income, good, positive returns, primary links. Red `negative` = spending over, losses, errors, destructive actions. Amber `warning` = near a limit, needs attention.
-  - Category colours come from `categoryColors()`. Asset-class colours come from `ASSET_CLASSES` in `src/lib/categories.ts`. Never pick a hue by eye, never reorder the palette.
-  - Severity: positive → `accent`/`accentSoft`; info → `ink` on `bg`; warning → `warning`/`warningSoft`; critical → `negative`/`negativeSoft`.
-- **Layout:** pages render inside `DashboardLayout` (never wrap themselves). Start with `<PageHeader title subtitle actions />`. Content goes in `<Panel>` cards. Grids use `display: grid` with `gap: 3` and stack to one column below `lg` (or `md` for simple two-column layouts). Panel padding is fixed by `cardSx`, so don't add more.
-- **Building blocks to reuse:** `PageHeader`, `Panel`, `Stat` + `Delta`, `Meter`, `EmptyState`, `ErrorNotice`/`Loading`, `FormDialog`, `ConfirmDialog`, `RowMenu`, `MoneyField`, `CategoryDot`/`CategoryLabel`, `MonthSwitcher`, `useApi`, `useDialog`, `refetchSx`, the format helpers in `src/lib/format.ts`, and the motion primitives below.
-- **Tabs inside a page:** MUI `Tabs` styled like Settings (muted labels, ink selected, 2px accent indicator, bottom border). Keep the tab in the URL (`?tab=`) so reloads and links land on it.
-- **Tables:** follow the Investments holdings table (`size="small"`, muted 12.5px headers, mono numeric cells right-aligned with class `num`, columns hidden on phones with class `wide`).
-- **Copy:** sentence case, short plain sentences, no exclamation marks, no jargon without a one-line meaning. Amounts via `formatINR` (Indian grouping). Errors say what to do next. Empty states say what the page is for and offer the one action that fills it.
+**A well-kept ledger.** Quiet ruled paper, one clear typeface, blue ink for what you can act on, and the accountant's double rule under a final total. Nothing decorative. `src/design.test.ts` and `src/theme.test.ts` guard most of these rules and name the file and line that breaks one.
 
-## 2. Motion system
+### Type
+- **One family,** IBM Plex Sans, served from our own site (`src/fonts.css`). Its digits all have the same width, so amounts line up without a monospaced font.
+- **Seven sizes** (`TYPE_SCALE`): 12 captions and axes · 13 labels · 14 body · 16 panel titles · 20 figures in a panel, dialog titles · 28 page titles · 44 the one hero number.
+- **Five icon sizes** (`ICON_SCALE`): 14, 16, 18, 20, 24.
+- Sentence case. No uppercase, letter-spaced labels.
 
-Motion should make the app feel quick and connected, not decorative. Everything uses the same few durations and one easing curve, so pages feel like one product.
+### Colour
+Only tokens from `src/theme.ts`, never a hex value in a page. Each has one job:
+
+| Token | Job |
+|---|---|
+| `accent` | You can act on this, or you are here: links, selection, focus |
+| `positive` | Money coming in, a gain, a check that passed |
+| `negative` | Trouble: over budget, a loss, an error, deleting. **Not** ordinary spending |
+| `warning` | Worth a look |
+| `ink` | Everything else, ordinary spending and neutral meters included |
+| `muted` / `faint` | Secondary text / icons and marks only, never text |
+
+- Every token has a light and a dark value. `COLORS.x` is a `var(--cs-x)` reference, so components never branch on the theme. The user picks System, Light or Dark in Settings (stored under `cs-mode`; a script in `index.html` applies it before the first paint).
+- For partial opacity use `tint(COLORS.x, 0.5)`. MUI's `alpha()` and hex suffixes don't work on a CSS variable.
+- Dark is selected, not inverted. Text pairs clear 4.5:1 and marks 3:1 in both.
+- `CATEGORY_PALETTE` is a validated colour-blind-safe order. Don't reorder or extend it by eye, and re-run the dataviz validator for both modes before changing it (surfaces `#FFFFFF` and `#191E27`). Category colours come from `categoryColors()`, asset classes from `ASSET_CLASSES`.
+
+### Money
+- Whole rupees, or exactly two decimals. Never ₹23.6. Use the helpers in `src/lib/format.ts`.
+- A final total gets a rule above and a double rule below (`totalSx`, or `Stat size="hero"`). Only the one figure a page or list adds up to.
+
+### Surfaces and lists
+- Thin borders, no shadow on cards, small radii. Lists are ruled rows, not boxes or stripes, and the last row has no rule.
+- `Badge` only where there's something to act on or know. Facts go in the meta line, joined by " · ".
+- Links are accent, underlined on hover, with no "→". An arrow between two values (40 → 45) is fine.
+- One filter control: `Segmented` for a few choices, small selects for the rest. Small fields are 14px text and 36px tall, and 16px text on touch screens so phones don't zoom in.
+- Keyboard focus is one ring everywhere (`:focus-visible` in `index.css`).
+
+### Layout
+- Pages render inside `DashboardLayout` and never wrap themselves. Start with `<PageHeader title subtitle actions />`, then `<Panel>`s in a grid with `gap: 3`, one column below `lg`.
+- Key figures go in `Stat`s inside `statStripSx`: in a row on desktop, two to a row on phones, with any percentage below its number.
+- Tabs inside a page: `PageTabs`, with the tab in the URL (`?tab=`).
+- **Reuse:** `PageHeader`, `Panel`, `PageTabs`, `Segmented`, `Stat` + `Delta`, `Meter`, `NoteRow`, `Badge`, `Load`, `EmptyState`, `ErrorNotice`, `FormDialog`, `ConfirmDialog`, `RowMenu`, `MoneyField`, `PasswordField`, `CategoryDot`, `MonthSwitcher`, and `src/components/styles.ts`.
+
+### Charts
+- Bars for monthly totals, never a curve: a curve draws values between months that never existed. Lines only for something that builds up day by day.
+- Spread `axis`, `tooltip` and `rupeeAxis(highest)` from `components/chart.ts`. `rupeeAxis` picks round steps, so a label is never a rounded lie.
+
+### Copy
+Sentence case, short plain sentences, no exclamation marks, no unexplained jargon. Errors say what to do next. Empty states say what the page is for and offer the one action that fills it.
+
+## 2. Motion
+
+**Things move only when the user's place or their money changes.** Everything else sits still. When in doubt, leave the animation out.
 
 ### Tokens: `src/lib/motion.ts`
 
-| Token | Value | Use |
+| Token | Value | For |
 |---|---|---|
-| `DURATION.instant` | 100 ms | hover/press colour changes |
-| `DURATION.fast` | 160 ms | fades, small UI, page transition |
-| `DURATION.base` | 240 ms | collapses, dialogs, panels, reveals |
-| `DURATION.slow` | 420 ms | meters and bars growing, chart draw |
-| `DURATION.count` | 700 ms | hero number count-up |
-| `EASE.standard` | `cubic-bezier(0.2, 0, 0, 1)` | almost everything (fast start, soft landing) |
-| `EASE.exit` | `cubic-bezier(0.4, 0, 1, 1)` | things leaving |
-| `STAGGER_MS` | 45 ms | between siblings in a reveal, capped at 6 steps |
+| `DURATION.quick` | 120 ms | Hover, press, anything leaving |
+| `DURATION.move` | 220 ms | Pages, months, tabs, dialogs, opening and closing |
+| `DURATION.settle` | 450 ms | Numbers, meters, charts |
+| `EASE` | `cubic-bezier(0.2, 0, 0, 1)` | Everything |
+| `GRACE` | 150 ms | A shorter wait shows nothing: no placeholder, no dimming |
+| `LANDED` | 1400 ms | How long a new row stays tinted |
 
-The MUI theme uses the same durations and easing, so `Collapse`, `Fade`, dialogs and menus already match.
+The MUI theme uses the same values, so dialogs, menus and `Collapse` already match. `index.css` mirrors them, and a test checks that it does.
 
-### Primitives (in `src/components/motion/`, `src/hooks/`)
+### What moves
 
-| Primitive | What it does | Where to use it |
+| When the user… | This happens | With |
 |---|---|---|
-| `<PageTransition>` | Fades and lifts the page 6px when the route changes (keyed on pathname) | Once, in `DashboardLayout` around `<Outlet/>` |
-| `<Reveal index={i}>` | Fade + 6px rise on mount, delayed `i × 45ms` (capped) | Top-level blocks of a page: stat strip, then panels in reading order. Not on every row |
-| `<AnimatedNumber value format>` | Counts up from 0 on first show, then tweens old → new on change | Hero and headline stats (`Stat` values), totals that change after an edit |
-| `useCountUp(value)` | The hook behind `AnimatedNumber` | Custom displays |
-| `useEntered()` | `false` on first render, `true` one frame later | Bars/meters: `width: entered ? pct : 0` with a `DURATION.slow` width transition, so they grow in |
-| `useReducedMotion()` | `true` when the OS asks for less motion | JS-driven animation (count-ups, recharts `isAnimationActive`) |
-| `useToast()` | `toast("Transaction added")`, optional `{ action: { label, onClick } }`, `{ tone: "error" }` | After every successful create/update/delete, and for Undo |
+| Opens another page | It fades in once, as a whole | `PageTransition`, in the layout only |
+| Changes month, year, tab or step | The sheet slides 16px in from the side they're heading to | `<Sheet at={…}>`, with `name` for tabs |
+| Picks a tab, filter or menu item | One 2px marker slides to it | `Segmented`, `PageTabs`, `useMarker` |
+| Opens or closes something | It unfolds in place. Table groups open at once, because table rows can't fold | `Collapse` |
+| Adds, edits, deletes or imports money | Numbers roll from old to new, bars follow, the new row is tinted | `Stat`, `Meter`, `useLanded()` |
+| Sees a chart or bar for the first time | It draws once, not again until a reload | `useChartMotion(data)`, `useEntered(useDrawIn())` |
+| Hovers | Colour only | |
 
 ### Rules
-
-1. **First load:** skeletons (MUI `Skeleton`, `animation="pulse"`, shaped like the content) inside the real `Panel`, then content reveals. Use `Loading` (the spinner) only for small areas.
-2. **Refetch:** never blank the content. Keep data and dim it with `refetchSx(loading)`. Numbers tween to new values.
-3. **Lists:** when a row is added or removed, use MUI `TransitionGroup` + `Collapse` (rows slide open/closed). Dismissed insight cards collapse away.
-4. **Charts:** recharts animation on, `animationDuration={DURATION.slow}`, `animationEasing="ease-out"`, off when `useReducedMotion()`.
-5. **Hover:** clickable rows get a `COLORS.bg` background tint. Clickable cards: the border goes to `COLORS.faint`. Both use `DURATION.instant`. No lifting, no scaling, no shadows.
-6. **Selection/active states:** the sidebar active bar slides to the new item. Tabs use MUI's sliding indicator.
-7. **Reduced motion:** `index.css` turns transform animations into plain short fades. JS animations jump straight to the end value. Every new animation must respect this.
-8. **Never animate:** text colour of amounts, layout of tables while the user is reading, or anything on a timer that loops.
+1. **Another month or filter isn't a money change.** The numbers swap, they don't roll.
+2. **Never:** panels arriving one by one, a number counting up from a value that was never true, placeholders on a page already seen, loops, bounces, lifts, pop-ins, ripples.
+3. **Charts:** pass `useChartMotion` the object from the API and wrap the chart in `memo()`. recharts replays its animation, and hides its labels meanwhile, for every new array.
+4. **Row tint** (`cs-landed`) is for rows on paper, not whole cards.
+5. **Toasts** only for what the page doesn't already show, and for Undo.
+6. **Reduced motion:** slides become a 120 ms fade, everything else appears in place. This is handled in `index.css` and `useReducedMotion()`.
+7. A `position: fixed` element inside a page needs a MUI `Portal`, or a slide's transform anchors it to the page.
 
 ## 3. Navigation
 
@@ -91,7 +118,7 @@ Bring in a year of transactions from your bank or UPI app.
 
 [ New import ]  History   Rules
 ──────────────────────────────────────────────────────────────────────────
- ① Source ─── ② Upload ─── ③ Review ─── ④ Done          (small stepper, mono numerals)
+ ① Source ─── ② Upload ─── ③ Review ─── ④ Done          (small stepper)
 
 ┌ Lock icon ─ Your files stay with you ─────────────────────────────────┐
 │ Statements are read on your own server and deleted right after.       │
@@ -101,7 +128,7 @@ Bring in a year of transactions from your bank or UPI app.
 BANK ACCOUNTS
 ┌──────────────┐ ┌──────────────┐ ┌──────────────┐ ┌──────────────┐
 │ [HD] HDFC    │ │ [SB] SBI     │ │ [IC] ICICI   │ │ [AX] Axis    │  monogram tile
-│ XLS · CSV    │ │ XLS · PDF    │ │ XLS · PDF    │ │ CSV · XLS    │  formats in mono
+│ XLS · CSV    │ │ XLS · PDF    │ │ XLS · PDF    │ │ CSV · XLS    │  formats
 └──────────────┘ └──────────────┘ └──────────────┘ └──────────────┘
 CREDIT CARDS        UPI APPS          INVESTMENTS               OTHER
 …                   Google Pay …      CAMS/KFintech CAS         Any CSV or Excel
@@ -109,7 +136,7 @@ CREDIT CARDS        UPI APPS          INVESTMENTS               OTHER
                                        from every app"           yourself"
 ```
 
-- Source cards: `Panel`-like tiles (border, radius 6, padding 2), 4 per row on desktop, 2 on phones. A monogram square (2 letters, `COLORS.bg` fill, serif) instead of bank logos (no logos: we don't use other companies' branding). Hover: border → `faint`. `?kind=investment` scrolls to and highlights the Investments group.
+- Source cards: `Panel`-like tiles (border, radius 6, padding 2), 4 per row on desktop, 2 on phones. A monogram square (2 letters, `COLORS.bg` fill) instead of bank logos (no logos: we don't use other companies' branding). Hover: border → `faint`. `?kind=investment` scrolls to and highlights the Investments group.
 - Choosing a source moves to step 2 **on the same page** (the URL becomes `?source=hdfc_bank`). Back arrow returns.
 
 **Step 2 – Upload**
@@ -127,7 +154,7 @@ How to get this file                      ┌───────────�
                                                             [ Read statement ]
 ```
 
-- Drop zone: dashed `border` 1.5px, radius 6. On drag-over the border goes `accent` and the background `accentSoft` (`DURATION.fast`). After a file is picked, show the file chip (name, size, ✕).
+- Drop zone: dashed `border` 1.5px, radius 6. On drag-over the border goes `accent` and the background `accentSoft` (`DURATION.quick`). After a file is picked, show the file chip (name, size, ✕).
 - While reading: the button shows "Reading…" and a thin indeterminate progress bar under the drop zone. Then navigate to `/import/:id`.
 - Errors (wrong file type, wrong password, unreadable) appear as `ErrorNotice` above the button, with a sentence that says what to do.
 - Investment sources skip the account picker and go to `/import/holdings/:id`.
@@ -157,17 +184,17 @@ HDFC Bank · HDFC Savings · statement_fy25.xls · 1 Apr 2025 – 31 Mar 2026
   12 selected     [Set category ▾]   [Skip]   [Include]                    ✕
 ```
 
-- Summary strip numbers use `AnimatedNumber`, so they tween when rows change.
-- Filter chips are text tabs like the Home "All / Expenses / Income" tabs, with counts in mono.
-- Row: description is editable inline (click → text field). Raw narration underneath in `FONT_MONO` 11.5px `faint`, truncated with a tooltip for the full text. Category picker: a compact select with the category dot. Under it, the reason ("your rule", "used before", "keyword", "guess · 62%") in 11.5px `muted`. Rows with no category show an amber "Needs a category" label.
-- Duplicate/transfer badges: small caps chips (`warningSoft`/`bg`) with a tooltip explaining why ("Same amount and UPI ref as a transaction on 13 Apr"). Skipped rows are at 55% opacity, with an "Include" toggle.
+- Summary strip numbers use `AnimatedNumber`, so they roll when rows change.
+- The filter is a `Segmented` with counts. It scrolls sideways on phones.
+- Row: description is editable inline (click → text field). Raw narration underneath in 12px `muted`, truncated with a tooltip for the full text. Category picker: a compact select with the category dot. Under it, the reason ("your rule", "used before", "keyword", "guess · 62%") in 12px `muted`. Rows with no category show an amber "Needs a category" label.
+- Duplicates and transfers get a `Badge` with a tooltip explaining why ("Same amount and UPI ref as a transaction on 13 Apr"). Skipped rows are at 55% opacity, with an "Include" toggle.
 - Changing a row's category to X when other rows share its `merchant_key` shows a toast: "Apply Food & Dining to 8 more Swiggy rows?" with actions **Apply** and **Always**. Always also creates a rule.
-- Bulk bar: fixed to the bottom of the content area, ink background, slides up (`DURATION.base`), shows when ≥1 row is selected.
+- Bulk bar: fixed to the bottom of the content area, ink background, settles in like a dialog (`cs-lift`), shows when ≥1 row is selected.
 - "Import N transactions" is disabled while any included row needs a category. The tooltip says why, and clicking the summary's "17 need a category" switches to that filter.
 - After commit: replace the page body with the Done state:
 
 ```
-            ✓  (accent circle, scales in)
+            ✓
      214 transactions imported
   21 duplicates and 9 transfers were skipped. 3 rules created.
   [View transactions]   [Undo import]   [Import another]
@@ -208,7 +235,7 @@ Test a narration [ UPI-ZOMATO-zomato@hdfcbank…        ]  → matches "ZOMATO" 
 └────────────────────────────────────────────────────────────────────────────┘
 ```
 
-Pattern in mono uppercase. Rule dialog: pattern, category, "Show as" (optional rename), checkbox "Also apply to my existing transactions" (the toast afterwards says how many changed). Add/remove animates with `Collapse`.
+Pattern in semibold uppercase, as typed in statements. Rule dialog: pattern, category, "Show as" (optional rename), checkbox "Also apply to my existing transactions" (the toast afterwards says how many changed). Add/remove animates with `Collapse`.
 
 ### 4.5 Holdings import review: `/import/holdings/:id`
 
@@ -246,16 +273,16 @@ Header: title "Insights", subtitle "How your money habits look against a few rul
                  "How we work it out" (formula in plain words) + link to the data
 
 ┌ Worth a look (3) ──────────────────┐   ┌ Recurring payments ─────────────────┐
-│ ▌ Food & Dining is up 48%          │   │ Netflix      monthly  ₹649   ₹7,788/yr│
-│ ▌ ₹3,200 above your 3-month avg…   │   │ Spotify ↑17% monthly  ₹139   ₹1,668/yr│
-│ ▌ See transactions →           ✕   │   │ …                                     │
-│ ▌ (severity stripe on the left)    │   │ 7 subscriptions · ₹24,300 a year      │
+│   Food & Dining is up 48%          │   │ Netflix      monthly  ₹649   ₹7,788/yr│
+│   ₹3,200 above your 3-month avg…   │   │ Spotify ↑17% monthly  ₹139   ₹1,668/yr│
+│   See transactions             ✕   │   │ …                                     │
+│                                    │   │ 7 subscriptions · ₹24,300 a year      │
 └────────────────────────────────────┘   └───────────────────────────────────────┘
 ```
 
-- Status dot colours: good = `accent`, fair = `warning`, poor = `negative`, unknown = `faint` (with "Import more data to see this").
-- Meters inside rows grow in with `useEntered`. The needs/wants/savings bar is a three-segment stacked bar with target ticks.
-- Insight cards: 3px left stripe in the severity colour, title in 15px semibold, body muted, an action link, and a dismiss ✕ that collapses the card away (toast "Hidden. [Undo]"). Positive cards use the accent stripe.
+- Status dot colours: good = `positive`, fair = `warning`, poor = `negative`, unknown = `faint` (with "Import more data to see this").
+- The needs/wants/savings bar is a three-segment stacked bar with target ticks.
+- Insights are ruled `NoteRow`s: a severity icon, a semibold title, a muted body, an action link, and a dismiss ✕ that folds the row away (toast "Hidden. [Undo]").
 - Grid: checklist full width, then cards (2fr) and recurring (1fr). One column below `lg`.
 
 **Year in review** (year switcher instead of month)
@@ -278,9 +305,9 @@ Summary panel: Current value (hero, `AnimatedNumber`), Invested, Returns (₹ an
 
 ```
 ┌ Asset allocation ──────────────────────────────── [Edit target] ┐ ┌ Checks ─────────────────────────┐
-│ [██████████ equity ████████|███ debt ███|█ gold █]  actual      │ │ ▌ 2 regular plans · ~₹4,800/yr  │
-│ [·········· target ·····60%·|····30%····|··10%··]   target ticks │ │ ▌ Reliance is 19% of equity     │
-│ Equity   71%  ₹6.1L   +11 pts vs target                          │ │ ▌ Equity 11 pts above target    │
+│ [██████████ equity ████████|███ debt ███|█ gold █]  actual      │ │   2 regular plans · ~₹4,800/yr  │
+│ [·········· target ·····60%·|····30%····|··10%··]   target ticks │ │   Reliance is 19% of equity     │
+│ Equity   71%  ₹6.1L   +11 pts vs target                          │ │   Equity 11 pts above target    │
 │ Debt     21%  ₹1.8L    −9 pts                                    │ └─────────────────────────────────┘
 │ Gold      8%  ₹0.7L    −2 pts                                    │
 └──────────────────────────────────────────────────────────────────┘
@@ -298,16 +325,15 @@ Summary panel: Current value (hero, `AnimatedNumber`), Invested, Returns (₹ an
 
 ### 4.8 Overview (Home) additions
 
-- **Insights panel** in the right column, above Investments: the top 2–3 insight cards (compact) and the savings-rate check, with "All insights →".
+- **Insights panel** in the right column, above Investments: the top 2–3 insight cards (compact) and the savings-rate check, with "All insights".
 - **First-run state:** when there are no transactions at all, replace the main grid with a welcome panel: "Start with a bank statement" (primary → `/import`), "Or add a transaction by hand" (secondary). Explain in one line that files stay private.
 - Header gets a secondary **Import** button (outlined) next to Add transaction on desktop.
 
 ### 4.9 Polish for existing pages
 
-- `Stat` values → `AnimatedNumber` when numeric. `Meter` and spend bars grow in. Panels reveal in order. Skeletons for first load.
 - Transactions: reads filters from the URL (including `import_id`, which shows a removable "From one import" chip). Add/delete rows animate. Header gets an **Import** button. Imported rows show a small "imported" icon with a tooltip.
 - Accounts: row menu gets "Import statement" (→ `/import?account_id=`).
-- Every create/update/delete shows a toast. Deletes that can't be undone keep the ConfirmDialog.
+- Deletes that can't be undone keep the ConfirmDialog.
 - Session: a 401 from `getMe()` sends the user to `/login` (network errors don't).
 - Routes are lazy-loaded (`React.lazy`), so the first load gets smaller. The Suspense fallback is a page-shaped skeleton.
 
@@ -317,30 +343,30 @@ The frontend never computes advice. It shows what `src/api/advice.ts` returns an
 
 **Shared rules for every advice surface**
 
-- **Show the math.** Every advice view has a "How we got this" toggle (`SnapshotDetails`): a collapsible list of the snapshot numbers it used (income and its basis, spending, essentials, surplus, money in the bank, card dues, emergency-fund months, months of data), then the `assumptions` as a muted bullet list. It is closed by default. The label is a text button with a chevron that rotates (`DURATION.fast`).
-- **Defaults are said out loud.** When the profile is not filled in (`profile_complete === false`, or `FinancialProfile.updated_at === null`), show `ProfileNudge`: a slim `COLORS.bg` row with an info icon, "These targets use defaults: a 6-month emergency fund and a salaried income.", and the link "Fill in your financial profile →" (`/settings?tab=financial-profile`). The compact variant is one line, for Overview.
+- **Show the math.** Every advice view has a "How we got this" toggle (`SnapshotDetails`): a collapsible list of the snapshot numbers it used (income and its basis, spending, essentials, surplus, money in the bank, card dues, emergency-fund months, months of data), then the `assumptions` as a muted bullet list. It is closed by default. The label is a text button with a chevron that rotates (`DURATION.quick`).
+- **Defaults are said out loud.** When the profile is not filled in (`profile_complete === false`, or `FinancialProfile.updated_at === null`), show `ProfileNudge`: a slim `COLORS.bg` row with an info icon, "These targets use defaults: a 6-month emergency fund and a salaried income.", and the link "Fill in your financial profile" (`/settings?tab=financial-profile`). The compact variant is one line, for Overview.
 - **Not enough data means saying so.** When `months_of_data < 3`, or a next move comes back with no moves, show `NotEnoughData`: "Import at least 3 months of transactions to see this." plus the button **Import a statement** (→ `/import`). Never show a guess.
-- **Guardrail footnote** (`AdviceFootnote`) under the Next move and What if tabs, 12px `faint`: "Rules of thumb from your own numbers, not investment, tax or legal advice. We suggest kinds of places for money, never specific products."
-- **Words:** amounts via `formatINR`, ranges compact (`₹58–66k` via `formatINRCompact` on both ends). Write "money in the bank", not "liquid balance". "Surplus" is the one jargon word, with its meaning next to it the first time: "₹18,000 left after spending".
+- **Guardrail footnote** (`AdviceFootnote`) under the Next move and What if tabs, 12px `muted`: "Rules of thumb from your own numbers, not investment, tax or legal advice. We suggest kinds of places for money, never specific products."
+- **Words:** amounts via `formatRupees`, ranges compact (`₹58–66k` via `formatINRCompact` on both ends). Write "money in the bank", not "liquid balance". "Surplus" is the one jargon word, with its meaning next to it the first time: "₹18,000 left after spending".
 
 #### Feature 1: Next best move
 
 **Overview panel** (`NextMovePanel`), full width, directly under the masthead and above the main grid. Hidden on the first-run state.
 
 ```
-┌ Next move for November ────────────────────────────────── See the plan → ┐
+┌ Next move for November ────────────────────────────────── See the plan   ┐
 │ ₹18,000                         ① Clear your ICICI card bill      ₹4,200 │
 │ to put to work this month       ② Top up the emergency fund       ₹8,000 │
 │ Average of Sep–Nov: ₹1,22,000   ③ Goa trip                        ₹3,000 │
 │ in, ₹88,000 out                 ④ Invest in debt, your underweight ₹2,800 │
 │ [▓▓▓▓1▓▓▓|▓▓▓▓▓2▓▓▓▓▓|▓▓3▓|▓4]  (waterfall bar)                          │
-│ ⓘ These targets use defaults…  Fill in your financial profile →          │ (compact nudge, only when needed)
+│ ⓘ These targets use defaults…  Fill in your financial profile            │ (compact nudge, only when needed)
 └──────────────────────────────────────────────────────────────────────────┘
 ```
 
-- Two columns inside the panel at `md`+ (`1fr 1.6fr`), stacked below. Left: the surplus in serif 32px (`AnimatedNumber`), "to put to work this month" muted, then `surplus_basis` in 12.5px muted. Right: up to 4 steps. Each is a step number in a 22px circle (`COLORS.bg` fill, mono 12px), the title in 14px, and the amount in mono, right-aligned. Rows are 40px tall, with no dividers.
-- **Waterfall bar** (`Waterfall`): one horizontal bar, 10px tall, split into one segment per move, widths proportional to `amount / surplus`. Steps are ordered, so segments use one hue from dark to light: `tint(COLORS.accent, [1, 0.72, 0.5, 0.34, 0.22][step - 1])`, with 2px surface gaps and 4px rounded outer ends. Any surplus left unallocated is a `COLORS.border` segment at the end. Each segment carries its step number underneath in mono 11px `muted`, so colour is never the only cue. It grows in (`useEntered`, `DURATION.slow`). Hover on a segment shows a tooltip with the title and amount.
-- **Spend-less case** (the only move is `spend_less`): the left side says "₹4,200 short this month" in serif with `COLORS.negative`, and the right side shows that move's title, reason and action link. No waterfall bar.
+- Two columns inside the panel at `md`+ (`1fr 1.6fr`), stacked below. Left: the surplus in 28px (`AnimatedNumber`), "to put to work this month" muted, then `surplus_basis` in 13px muted. Right: up to 4 steps. Each is a step number in a 22px circle, the title in 14px, and the amount right-aligned. Rows are 40px tall, with no dividers.
+- **Waterfall bar** (`Waterfall`): one horizontal bar, 10px tall, split into one segment per move, widths proportional to `amount / surplus`. Steps are ordered, so segments use one hue from dark to light: `tint(COLORS.ink, [1, 0.72, 0.5, 0.34, 0.22][step - 1])`, with 2px surface gaps and 4px rounded outer ends. Any surplus left unallocated is a `COLORS.border` segment at the end. Each segment carries its step number underneath in 12px `muted`, so colour is never the only cue. It draws once (`useDrawIn`). Hover on a segment shows a tooltip with the title and amount.
+- **Spend-less case** (the only move is `spend_less`): the left side says "₹4,200 short this month" in `COLORS.negative`, and the right side shows that move's title, reason and action link. No waterfall bar.
 - Loading: a skeleton stat plus 4 skeleton rows. Error: `ErrorNotice` inside the panel. Not enough data: `NotEnoughData`, compact.
 
 **Insights → Next move** (`NextMoveTab`), for the month in the header's `MonthSwitcher`.
@@ -356,7 +382,7 @@ The frontend never computes advice. It shows what `src/api/advice.ts` returns an
 │ ①  Clear your ICICI card bill                                     ₹4,200 │
 │    Into: Card bill payment                                               │
 │    Card interest is about 36–42% a year, more than any investment earns. │
-│    Pay card bill →                                                       │
+│    Pay card bill                                                         │
 ├──────────────────────────────────────────────────────────────────────────┤
 │ ②  Top up the emergency fund                                      ₹8,000 │
 │    Into: Savings account or a liquid fund                                │
@@ -366,15 +392,15 @@ The frontend never computes advice. It shows what `src/api/advice.ts` returns an
 Assumptions (muted list) · footnote
 ```
 
-- The top panel is the summary, the waterfall and the `SnapshotDetails` toggle (fetches `getSnapshot` for the same month). The steps sit in one `Panel` with dividers between them, in reading order. Each step: number circle, title 15px semibold, amount mono 15px right, "Into: {destination}" 13px muted, `reason` 13.5px ink, an optional `Meter`-style progress bar (6px, accent, grows in) with "₹x of ₹y" in mono 12px, and the optional action link.
-- Each step reveals with `Reveal index={i}`. When the month changes, the content stays, dims (`refetchSx`) and the numbers tween.
+- The top panel is the summary, the waterfall and the `SnapshotDetails` toggle (fetches `getSnapshot` for the same month). The steps sit in one `Panel` with dividers between them, in reading order. Each step: number circle, title 14px semibold, amount right, "Into: {destination}" 13px muted, `reason` 14px ink, an optional `Meter` with "₹x of ₹y" in 12px, and the optional action link.
+- When the month changes, the old sheet stays until the new one is ready, then slides (`Sheet`).
 
 #### Feature 2: Month-end forecast
 
 `ForecastPanel` takes `variant: "overview" | "budgets"`. It shows for the current month and for future months. For past months it renders nothing, since the API returns 422 there.
 
 ```
-┌ Month-end forecast ──────────────────────────────────────── Budgets → ┐
+┌ Month-end forecast ──────────────────────────────────────── Budgets   ┐
 │ ₹62,000 likely by 30 Nov                    ▲ ₹4,000 over budget      │
 │ Likely between ₹58–66k · ₹41,200 spent so far                         │
 │      ┌──────────────────────────────────────────── Budget ₹58,000 ┄┄┄ │
@@ -389,15 +415,15 @@ Assumptions (muted list) · footnote
 └────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Headline:** `projected_spend` in serif 26px (`AnimatedNumber`) plus "likely by {last day}". Under it: the range and `spent_so_far`. On the right, a budget status with an icon and label (never colour alone): projected over `budget_total` → `negative` "▲ ₹4,000 over budget"; at 95–100% → `warning` "Close to your budget"; under → `accent` "₹3,000 under budget"; no budgets → muted "No budget set", linking to `/budgets`.
-- **Chart** (recharts `ComposedChart`, one y-axis, height 200 on Overview and 240 on Budgets). x = day of month, with mono ticks every 7 days. y = cumulative ₹ with `formatINRCompact` ticks and a recessive grid (`COLORS.border`, horizontal only).
+- **Headline:** `projected_spend` in 28px (`AnimatedNumber`) plus "likely by {last day}". Under it: the range and `spent_so_far`. On the right, a budget status with an icon and label (never colour alone): projected over `budget_total` → `negative` "▲ ₹4,000 over budget"; at 95–100% → `warning` "Close to your budget"; under → `positive` "₹3,000 under budget". When budgets don't cover every category it says so: "Budgeted categories: close to the limit"; no budgets → muted "No budget set", linking to `/budgets`.
+- **Chart** (recharts `ComposedChart`, one y-axis, height 200 on Overview and 240 on Budgets). x = day of month, with ticks every 7 days. y = cumulative ₹ with `rupeeAxis` ticks and a recessive grid (`COLORS.border`, horizontal only).
   - **Spent** (`actual`): `COLORS.ink`, 2px solid, no dots.
   - **Projected** (`projected`): `COLORS.ink`, 2px, `strokeDasharray="4 4"`, starting at today's actual so the two join.
-  - **Range band:** an `Area` between low and high after today, `COLORS.fillSubtle` fill, no stroke. The contract gives the range only at month end, so the UI fans it out linearly from today's actual: `band(d) = actual_today + (projected(d) − actual_today) × (low or high − actual_today) / (projected_end − actual_today)`.
+  - **Range band:** an `Area` between low and high after today, `tint(COLORS.ink, 0.14)` fill, no stroke. The contract gives the range only at month end, so the UI fans it out linearly from today's actual: `band(d) = actual_today + (projected(d) − actual_today) × (low or high − actual_today) / (projected_end − actual_today)`.
   - **Budget:** a `ReferenceLine` at `budget_total` with `COLORS.faint` 1px dashes and a muted label "Budget ₹58,000" at the right. **Today:** a vertical `ReferenceLine` in `COLORS.border`, labelled "Today".
-  - A legend row under the chart (Spent, Projected, as in Home's cash-flow legend), plus a direct end label on the projected line in mono 12px `ink`. Tooltip: a crosshair, then the date, "Spent ₹x" or "Projected ₹x", and on the last day the range. Animation per §2 rule 4.
-- **Upcoming bills:** "Due in the next 14 days" with `upcoming` rows (category dot, description, the date in mono, the amount right). Overview shows 3 plus "+N more" (expands with `Collapse`). Budgets shows them all.
-- **Budgets variant:** it goes between the "left to spend" panel and the budget list. Budget rows also use `by_category`: the meter's tick moves from "even pace today" to the projected month-end amount (one tick, never two; the subtitle becomes "The tick on each bar is where you're likely to end the month."; past months keep the even-pace tick), and when the projection passes the budget, a line under the meter "On pace for ₹5,600 by month end" in `warning`, or in `negative` once it passes 100%. The `method` text goes in 12px faint under the chart.
+  - A legend row under the chart (Spent, Projected, as in Home's cash-flow legend), plus a direct end label on the projected line in 12px `ink`. Tooltip: a crosshair, then the date, "Spent ₹x" or "Projected ₹x", and on the last day the range. Animation per §2 rule 3.
+- **Upcoming bills:** "Due in the next 14 days" with `upcoming` rows (category dot, description and date, the amount right). Overview shows 3 plus "Show N more" (expands with `Collapse`). Budgets shows them all.
+- **Budgets variant:** it goes between the "left to spend" panel and the budget list. Budget rows also use `by_category`: the meter's tick moves from "even pace today" to the projected month-end amount (one tick, never two; the subtitle becomes "The tick on each bar is where you're likely to end the month."; past months keep the even-pace tick), and when the projection passes the budget, a line under the meter "On pace for ₹5,600 by month end" in `warning`, or in `negative` once it passes 100%. The `method` text goes in 12px muted under the chart.
 - **Overview variant:** first in the left column, above Cash flow.
 
 #### Feature 3: Financial profile
@@ -420,7 +446,7 @@ Monthly take-home           [ ₹          ]     Leave empty and we'll work it o
                                                                      [ Save profile ]
 ```
 
-- Label column 220px at `md`+ (stacked on phones), field, helper text in 12.5px muted. Toggle groups are MUI `ToggleButtonGroup` (`size="small"`, the selected one in `accentSoft` with `accent` text).
+- Label column 220px at `md`+ (stacked on phones), field, helper text in 13px muted. Choices are `Segmented`.
 - Changing **How you earn** updates the emergency-fund target to that default (6 or 9), unless the user has typed their own target.
 - **Save profile** is enabled only when something changed. It shows "Saving…", then the toast "Profile saved. Advice now uses it." Validation matches the backend: birth year between 1930 and 16 years ago, dependents 0–20, target 1–24 months, take-home ≥ 0. Errors appear under the field.
 
@@ -456,10 +482,10 @@ How we got this ⌄ · assumptions · footnote
   - A big one-off purchase: an amount and a month (`type="month"`, from next month on).
   - Look ahead: 1, 3, 5, 10, 20 or 30 years (12…360 months). Default 5 years, or with `goalId`, the first option that covers the goal's target date.
   - **Reset** unticks everything.
-- **Running it:** call `runWhatIf` 300 ms after the last change (debounced), and once on mount with no changes. Keep the last result on screen while a new one runs (`refetchSx`, numbers tween). If an earlier request finishes after a later one, ignore it.
-- **Compare strip** (`statStripSx`): Left each month, Emergency fund at the horizon, Invested at the horizon. Each shows "baseline → scenario" in mono and a `Delta`-style difference under it. Equal values show just the one number.
-- **Chart:** recharts `LineChart`, one y-axis, height 260. "Today's path" (`baseline`) in `COLORS.muted`, 2px, `strokeDasharray="4 4"`. "With changes" (`scenario`) in `COLORS.accent`, 2px solid. A legend, plus direct end labels (mono 12px, ink text) with each line's last value. x ticks are years. Tooltip: a crosshair with the month, both values and the difference. With no changes ticked, the lines overlap, so show only "Today's path" and the hint "Tick a change on the left to compare."
-- **Goals table** (`tableSx`): Goal, Today's path, With changes, and the difference: "2 months sooner" in `accent`, "3 months later" in `negative`, "Not within 5 years" in muted. The row for `goalId` gets a `COLORS.bg` background and scrolls into view.
+- **Running it:** call `runWhatIf` 300 ms after the last change (debounced), and once on mount with no changes. Keep the last result on screen while a new one runs. Numbers roll, because the user changed the money. If an earlier request finishes after a later one, ignore it.
+- **Compare strip** (`statStripSx`): Left each month, Emergency fund at the horizon, Invested at the horizon. Each shows "baseline → scenario" and a `Delta`-style difference under it. Equal values show just the one number.
+- **Chart:** recharts `LineChart`, one y-axis, height 260. "Today's path" (`baseline`) in `COLORS.muted`, 2px, `strokeDasharray="4 4"`. "With changes" (`scenario`) in `COLORS.accent`, 2px solid. A legend, plus direct end labels (12px, ink text) with each line's last value. x ticks are years. Tooltip: a crosshair with the month, both values and the difference. With no changes ticked, the lines overlap, so show only "Today's path" and the hint "Tick a change on the left to compare."
+- **Goals table** (`tableSx`): Goal, Today's path, With changes, and the difference: "2 months sooner" in `positive`, "3 months later" in `negative`, "Not within 5 years" in muted. The row for `goalId` gets a `COLORS.bg` background and scrolls into view.
 - Not enough data (`months_of_data < 3`): the whole tab is `NotEnoughData`.
 
 **Goals → Simulate:** each goal card's `RowMenu` gets **Simulate** as its first item (→ `/insights?tab=what-if&goal_id={id}`). The page header gets an outlined **What if…** button (→ `/insights?tab=what-if`).
@@ -479,7 +505,7 @@ Based on your last 3 full months. Untick any you don't want, and change any amou
 Total ₹38,500 · your average income is ₹1,22,000                [ Cancel ] [ Set 7 budgets ]
 ```
 
-- Rows: a checkbox, the category label, "typical ₹x · last month ₹y" in mono 12.5px muted (plus "· now ₹z" when a budget exists), an editable `MoneyField` holding `suggested`, and the `reason` in 12px muted. On phones the field moves under the label.
+- Rows: a checkbox, the category label, "typical ₹x · last month ₹y" in 13px muted (plus "· now ₹z" when a budget exists), an editable `MoneyField` holding `suggested`, and the `reason` in 12px muted. On phones the field moves under the label.
 - Pre-ticked: categories with no budget yet. Categories that already have one start unticked, and when ticked the confirm button counts them as updates.
 - Confirm is "Set N budgets". It calls `createBudget` for new ones and `updateBudget` for existing ones, then closes, refetches, and shows the toast "7 budgets set for December." If some calls fail, the dialog stays open on the failed rows with their errors.
 - Empty (no suggestions): "Not enough history yet. Suggestions need at least one full month of spending."
@@ -490,15 +516,15 @@ Total ₹38,500 · your average income is ₹1,22,000                [ Cancel ] 
 
 ```
 ┌ Check these charges (2) ──────────────────────────────┐
-│ ▌ ⧉ Possible double charge at Swiggy                ✕ │
-│ ▌   Two charges of ₹486, four minutes apart, 12 Nov.  │
-│ ▌   See the charges →                                 │
-│ ▌ ₹ Bank fee: SMS alert charge                      ✕ │
+│   ⧉ Possible double charge at Swiggy                ✕ │
+│     Two charges of ₹486, four minutes apart, 12 Nov.  │
+│     See the charges                                   │
+│   ₹ Bank fee: SMS alert charge                      ✕ │
 └───────────────────────────────────────────────────────┘
 ```
 
-- Each alert is a card like `InsightCard`: a 3px `warning` stripe (fees too), an icon by kind (double charge: `ContentCopyOutlined`; unusual amount: `TrendingUpRounded`; large new merchant: `StorefrontOutlined`; fee: `ReceiptLongOutlined`), the title 14.5px semibold, the body in muted, and the `action` link. Show 3, with "+N more" expanding the rest.
-- ✕ dismisses it. The card collapses (`Collapse`), and the toast "Dismissed. [Undo]" calls `restoreAlert`.
+- Each alert is a `NoteRow` like an insight: an icon by kind in `warning` (double charge: `ContentCopyOutlined`; unusual amount: `TrendingUpRounded`; large new merchant: `StorefrontOutlined`; fee: `ReceiptLongOutlined`), the title 14px semibold, the body in muted, and the `action` link. Show 3, with "Show N more" expanding the rest.
+- ✕ dismisses it. The row folds away (`Collapse`), and the toast "Dismissed. [Undo]" calls `restoreAlert`.
 
 **Transactions:** the page fetches `listAlerts()` once and maps transaction id → alert. A flagged row shows a 16px `warning` icon (`ErrorOutlineRounded`) after the description, with a tooltip of the alert's title and body. The row menu gains **Looks fine** (dismisses the alert, with the same toast and Undo). Alerts that fail to load hide the markers silently and don't block the list.
 
@@ -506,9 +532,10 @@ Total ₹38,500 · your average income is ₹1,22,000                [ Cancel ] 
 
 | State | Look |
 |---|---|
-| First load | Skeleton in the real layout, no layout shift when data arrives |
+| First load | Nothing for 150 ms, then a skeleton in the real layout, no layout shift when data arrives |
 | Empty | `EmptyState` with an icon, a one-line purpose and the one action that fills it |
 | Error | `ErrorNotice` with Retry, in the panel that failed (other panels still work) |
-| Refetch | Content stays, dimmed with `refetchSx`, numbers tween |
-| Mutation | Button shows "Saving…" and is disabled. Success → dialog closes + toast. Failure → message inside the dialog |
+| Coming back to a page | What it showed last, at once. Changes arrive in the background |
+| Another month or filter | The old content stays until the new is ready. A long wait dims it |
+| Mutation | Button shows "Saving…" and is disabled. Success → dialog closes and the change shows on the page (a toast only if it doesn't). Failure → message inside the dialog |
 | Phone (360px) | One column, no horizontal page scroll (tables may scroll inside their panel), tap targets ≥ 40px |
