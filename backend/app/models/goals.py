@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 class Goal(Base):
     __tablename__ = "goals"
 
-    goal_id: Mapped[int] = mapped_column(primary_key=True)
+    id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column()
     target_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))

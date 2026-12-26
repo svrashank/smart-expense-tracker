@@ -21,12 +21,10 @@ class Budget(Base):
         ),
     )
 
-    budget_id: Mapped[int] = mapped_column(primary_key=True)
+    id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     # A budget for a deleted category means nothing, so it goes too.
-    category_id: Mapped[int] = mapped_column(
-        ForeignKey("categories.category_id", ondelete="CASCADE")
-    )
+    category_id: Mapped[int] = mapped_column(ForeignKey("categories.id", ondelete="CASCADE"))
 
     month: Mapped[int] = mapped_column()
     year: Mapped[int] = mapped_column()

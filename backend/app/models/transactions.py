@@ -3,7 +3,7 @@ from decimal import Decimal
 from enum import Enum
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint, func
+from sqlalchemy import DateTime, ForeignKey, Index, Integer, Numeric, String, Text, func, text
 from sqlalchemy import Enum as SQLAlchemyEnum
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -31,7 +31,7 @@ class TransactionType(str, Enum):
 
 class Transaction(Base):
     __tablename__ = "transactions"
-    transaction_id: Mapped[int] = mapped_column(primary_key=True)
+    id: Mapped[int] = mapped_column(primary_key=True)
     date: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     user_id: Mapped[int] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
@@ -39,7 +39,7 @@ class Transaction(Base):
     # No ondelete here on purpose. Postgres then refuses to delete a category that
     # still has transactions, so money history is never lost. The service will have
     # to ask the user to move those transactions first.
-    category_id: Mapped[int] = mapped_column(ForeignKey("categories.category_id"), index=True)
+    category_id: Mapped[int] = mapped_column(ForeignKey("categories.id"), index=True)
     amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     # Merchant or payer, e.g. "Swiggy".
     description: Mapped[str] = mapped_column(String(100), nullable=False)
@@ -55,10 +55,12 @@ class Transaction(Base):
 
 class Category(Base):
     __tablename__ = "categories"
-    # One user can't have two categories with the same name (D-1: categories are per-user).
-    __table_args__ = (UniqueConstraint("user_id", "name", name="uq_categories_user_id_name"),)
+    # One user can't have two categories with the same name, ignoring case.
+    __table_args__ = (
+        Index("uq_categories_user_id_lower_name", "user_id", text("lower(name)"), unique=True),
+    )
 
-    category_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
