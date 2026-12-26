@@ -1,26 +1,22 @@
-import { useId, useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { Box, Button, Collapse, Skeleton, Typography } from "@mui/material";
 import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
 import { ErrorNotice } from "../LoadState";
 import type { FinancialSnapshot } from "../../api/types";
-import { formatINR, formatPct } from "../../lib/format";
+import { formatPct, formatRupees } from "../../lib/format";
 import { DURATION, transition } from "../../lib/motion";
-import { COLORS, FONT_MONO } from "../../theme";
+import { COLORS } from "../../theme";
 
-// The "How we got this" toggle (DESIGN.md §4.10 shared rules): the snapshot numbers
-// the advice used, in plain words, then its assumptions. Closed by default.
-//   <SnapshotDetails snapshot={snapshot.data ?? null} assumptions={result.assumptions} />
-// To put the button and the list in different places (button in a header, list at
-// the bottom of the panel), use <HowWeGotThisButton> and <SnapshotList> directly.
+// "How we got this" (DESIGN.md §4.10 shared rules): the snapshot numbers the advice
+// used, in plain words, then its assumptions. Closed by default. The button and the
+// list are separate, so the button can sit in a header and the list below it.
 
-export interface SnapshotDetailsProps {
+interface SnapshotDetailsProps {
   snapshot: FinancialSnapshot | null; // null while loading
   assumptions: string[];
   error?: string | null; // the snapshot failed to load
   onRetry?: () => void;
 }
-
-const inr = (n: number) => formatINR(Math.round(n));
 
 const INCOME_BASIS: Record<FinancialSnapshot["income_basis"], string> = {
   salary_detected: "Your salary credits, averaged over 3 months",
@@ -35,18 +31,18 @@ function months(n: number) {
 
 function rows(s: FinancialSnapshot): { label: string; value: string; note: string; color?: string }[] {
   return [
-    { label: "Income per month", value: inr(s.income_monthly), note: INCOME_BASIS[s.income_basis] },
-    { label: "Spending per month", value: inr(s.expenses_monthly), note: "Average of the last 3 months" },
-    { label: "Essentials", value: inr(s.essential_monthly), note: "The part of spending you can't skip, like rent, groceries and bills" },
+    { label: "Income per month", value: formatRupees(s.income_monthly), note: INCOME_BASIS[s.income_basis] },
+    { label: "Spending per month", value: formatRupees(s.expenses_monthly), note: "Average of the last 3 months" },
+    { label: "Essentials", value: formatRupees(s.essential_monthly), note: "The part of spending you can't skip, like rent, groceries and bills" },
     {
       label: "Left each month (surplus)",
-      value: formatINR(Math.round(s.surplus_monthly), { sign: s.surplus_monthly < 0 }),
+      value: formatRupees(s.surplus_monthly),
       note: "Income minus spending",
       color: s.surplus_monthly < 0 ? COLORS.negative : undefined,
     },
     { label: "Savings rate", value: s.savings_rate === null ? "Not known yet" : formatPct(s.savings_rate), note: "Surplus as a share of income" },
-    { label: "Money in the bank", value: inr(s.liquid_balance), note: "Bank accounts, cash, wallets and liquid funds" },
-    { label: "Card dues", value: inr(s.card_dues), note: "Owed on credit cards right now" },
+    { label: "Money in the bank", value: formatRupees(s.liquid_balance), note: "Bank accounts, cash, wallets and liquid funds" },
+    { label: "Card dues", value: formatRupees(s.card_dues), note: "Owed on credit cards right now" },
     {
       label: "Emergency fund",
       value: s.emergency_months === null ? "Not known yet" : months(s.emergency_months),
@@ -66,14 +62,14 @@ function Item({ label, value, note, color = COLORS.ink }: { label: string; value
   return (
     <Box component="div" role="listitem" minWidth={0}>
       <Box display="flex" justifyContent="space-between" alignItems="baseline" gap={2}>
-        <Typography fontSize={13.5} fontWeight={500} color={COLORS.ink}>
+        <Typography fontSize={14} fontWeight={500} color={COLORS.ink}>
           {label}
         </Typography>
-        <Typography fontFamily={FONT_MONO} fontSize={13.5} fontWeight={600} color={color} sx={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
+        <Typography fontSize={14} fontWeight={600} color={color} sx={{ whiteSpace: "nowrap" }}>
           {value}
         </Typography>
       </Box>
-      <Typography fontSize={12.5} color={COLORS.muted} mt={0.25} lineHeight={1.45}>
+      <Typography fontSize={13} color={COLORS.muted} mt={0.25}>
         {note}
       </Typography>
     </Box>
@@ -89,7 +85,7 @@ export function HowWeGotThisButton({ open, onClick, controls }: { open: boolean;
       aria-controls={controls}
       endIcon={
         <ExpandMoreRoundedIcon
-          sx={{ transform: open ? "rotate(180deg)" : "none", transition: transition("transform", DURATION.fast) }}
+          sx={{ transform: open ? "rotate(180deg)" : "none", transition: transition("transform", DURATION.move) }}
         />
       }
       sx={{ minHeight: 40, px: 1, mx: -1, flexShrink: 0, whiteSpace: "nowrap", color: COLORS.accent, fontWeight: 600, fontSize: 13 }}
@@ -109,8 +105,8 @@ export function SnapshotList({ open, id, snapshot, assumptions, error, onRetry }
           <Box sx={grid} aria-busy="true" aria-label="Loading the numbers">
             {Array.from({ length: 6 }, (_, i) => (
               <Box key={i}>
-                <Skeleton variant="rounded" height={13} width={`${55 + ((i * 13) % 30)}%`} />
-                <Skeleton variant="rounded" height={10} width="70%" sx={{ mt: 0.75 }} />
+                <Skeleton variant="rounded" height={14} width={`${55 + ((i * 13) % 30)}%`} />
+                <Skeleton variant="rounded" height={12} width="70%" sx={{ mt: 0.75 }} />
               </Box>
             ))}
           </Box>
@@ -124,10 +120,10 @@ export function SnapshotList({ open, id, snapshot, assumptions, error, onRetry }
         )}
         {assumptions.length > 0 && (
           <Box mt={2.5}>
-            <Typography fontSize={12.5} fontWeight={600} color={COLORS.muted} mb={0.5}>
+            <Typography fontSize={13} fontWeight={600} color={COLORS.muted} mb={0.5}>
               What we assumed
             </Typography>
-            <Box component="ul" sx={{ m: 0, pl: 2.25, color: COLORS.muted, fontSize: 12.5, lineHeight: 1.6 }}>
+            <Box component="ul" sx={{ m: 0, pl: 2.25, color: COLORS.muted, fontSize: 13, lineHeight: 1.6 }}>
               {assumptions.map((a) => (
                 <li key={a}>{a}</li>
               ))}
@@ -136,16 +132,5 @@ export function SnapshotList({ open, id, snapshot, assumptions, error, onRetry }
         )}
       </Box>
     </Collapse>
-  );
-}
-
-export default function SnapshotDetails(props: SnapshotDetailsProps) {
-  const [open, setOpen] = useState(false);
-  const id = useId();
-  return (
-    <Box>
-      <HowWeGotThisButton open={open} onClick={() => setOpen((v) => !v)} controls={id} />
-      <SnapshotList {...props} open={open} id={id} />
-    </Box>
   );
 }

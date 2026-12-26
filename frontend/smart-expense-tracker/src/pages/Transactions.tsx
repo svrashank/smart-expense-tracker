@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Box,
@@ -10,8 +10,6 @@ import {
   Pagination,
   Stack,
   TextField,
-  ToggleButton,
-  ToggleButtonGroup,
   Tooltip,
   Typography,
 } from "@mui/material";
@@ -24,28 +22,37 @@ import FileUploadOutlinedIcon from "@mui/icons-material/FileUploadOutlined";
 import CheckCircleOutlineRoundedIcon from "@mui/icons-material/CheckCircleOutlineRounded";
 import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
+import Load from "../components/Load";
+import Segmented, { type SegmentOption } from "../components/Segmented";
 import Stat from "../components/Stat";
 import EmptyState from "../components/EmptyState";
 import RowMenu from "../components/RowMenu";
 import TransactionDialog from "../components/TransactionDialog";
 import { CategoryLabel } from "../components/CategoryDot";
 import AlertMarker from "../components/advice/AlertMarker";
-import { useAlertDismiss } from "../components/advice/AlertDismiss";
-import { ErrorNotice } from "../components/LoadState";
 import { SkeletonRows, SkeletonStat } from "../components/Skeletons";
-import { Reveal, TransitionGroup } from "../components/motion";
-import { refetchSx, rowHoverSx } from "../components/styles";
-import { createTransaction, deleteTransaction, listAccounts, listAlerts, listCategories, listTransactions } from "../api";
+import { Sheet, TransitionGroup } from "../components/motion";
+import { rowHoverSx } from "../components/styles";
+import { createTransaction, deleteTransaction, dismissAlert, listAccounts, listAlerts, listCategories, listTransactions, restoreAlert } from "../api";
 import { errorMessage } from "../api/errors";
 import type { Account, Category, Transaction, TransactionAlert, TransactionIn, TransactionType } from "../api/types";
 import { useApi } from "../hooks/useApi";
 import { useDialog } from "../hooks/useDialog";
+import { useDismiss } from "../hooks/useDismiss";
+import { useLanded } from "../hooks/useLanded";
 import { useToast } from "../context/toast";
 import { categoryColors } from "../lib/categories";
 import { formatDate, formatDayLabel, formatINR, formatRupees, formatRupeesSigned, formatTime, parseDateKey, toDateKey } from "../lib/format";
-import { COLORS, FONT_MONO } from "../theme";
+import { refreshData } from "../lib/queryClient";
+import { COLORS } from "../theme";
 
 const PAGE_SIZE = 25;
+
+const TYPES: SegmentOption<TransactionType | "all">[] = [
+  { value: "all", label: "All" },
+  { value: "expense", label: "Expenses" },
+  { value: "income", label: "Income" },
+];
 
 type Period = "this_month" | "last_month" | "last_3_months" | "this_year" | "all";
 
@@ -76,6 +83,8 @@ function periodRange(period: Period): { from?: string; to?: string } {
   }
 }
 
+const statsGrid = { display: "grid", gridTemplateColumns: { xs: "1fr 1fr", md: "repeat(4, 1fr)" }, gap: 3 } as const;
+
 // Filter selects share each row evenly on phones and keep their own width above.
 const selectFlex = { xs: "1 1 140px", sm: "0 0 auto" };
 
@@ -95,6 +104,7 @@ const toInput = (t: Transaction): TransactionIn => ({
 
 function TransactionRow({
   t,
+  className = "",
   category,
   color,
   account,
@@ -104,6 +114,7 @@ function TransactionRow({
   onDelete,
 }: {
   t: Transaction;
+  className?: string;
   category?: Category;
   color?: string;
   account?: Account;
@@ -115,7 +126,7 @@ function TransactionRow({
   const income = t.type === "income";
   return (
     <Box
-      className="tx-row"
+      className={`tx-row ${className}`}
       role="button"
       tabIndex={0}
       onClick={onOpen}
@@ -124,17 +135,17 @@ function TransactionRow({
     >
       <Box flex={1} minWidth={0}>
         <Stack direction="row" alignItems="center" gap={0.75} minWidth={0}>
-          <Typography fontWeight={600} color={COLORS.ink} fontSize={14.5} noWrap>
+          <Typography fontWeight={600} color={COLORS.ink} fontSize={14} noWrap>
             {t.description}
           </Typography>
           {alert && <AlertMarker alert={alert} />}
           {t.import_id !== null && (
             <Tooltip title="Imported from a statement">
-              <FileUploadOutlinedIcon aria-label="Imported from a statement" sx={{ fontSize: 15, color: COLORS.faint, flexShrink: 0 }} />
+              <FileUploadOutlinedIcon aria-label="Imported from a statement" sx={{ fontSize: 16, color: COLORS.faint, flexShrink: 0 }} />
             </Tooltip>
           )}
         </Stack>
-        <Stack direction="row" alignItems="center" gap={1} mt={0.25} minWidth={0} sx={{ color: COLORS.muted, fontSize: 12.5 }}>
+        <Stack direction="row" alignItems="center" gap={0.5} mt={0.25} minWidth={0} sx={{ color: COLORS.muted, fontSize: 13 }}>
           <CategoryLabel name={category?.name ?? "Uncategorised"} color={color} />
           <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>
             · {formatTime(t.date)}
@@ -151,13 +162,7 @@ function TransactionRow({
           )}
         </Stack>
       </Box>
-      <Typography
-        fontFamily={FONT_MONO}
-        fontWeight={600}
-        fontSize={14.5}
-        color={income ? COLORS.accent : COLORS.ink}
-        sx={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}
-      >
+      <Typography fontWeight={600} fontSize={14} color={income ? COLORS.positive : COLORS.ink} whiteSpace="nowrap">
         {formatINR(income ? t.amount : -t.amount, { sign: true })}
       </Typography>
       <RowMenu
@@ -221,34 +226,32 @@ export default function Transactions() {
 
   const categories = useApi(listCategories, []);
   const accounts = useApi(listAccounts, []);
-  // `key` names the filters the rows were fetched with. The list is keyed on it, so
-  // a new filter or page swaps the list in one go, while a reload after an edit
-  // (same key) animates just the rows that came or went.
-  const filterKey = [search, type, categoryId, accountId, importId, range.from, range.to, page].join("|");
-  const txns = useApi(
-    async () => ({
-      key: filterKey,
-      ...(await listTransactions({
-        search: search || undefined,
-        type,
-        category_id: categoryId,
-        account_id: accountId,
-        import_id: importId,
-        date_from: range.from,
-        date_to: range.to,
-        page,
-        page_size: PAGE_SIZE,
-      })),
-    }),
-    [filterKey]
-  );
+  const txns = useApi(listTransactions, [
+    {
+      search: search || undefined,
+      type,
+      category_id: categoryId,
+      account_id: accountId,
+      import_id: importId,
+      date_from: range.from,
+      date_to: range.to,
+      page,
+      page_size: PAGE_SIZE,
+    },
+  ]);
+  // The filters the rows on screen belong to. The list and totals are keyed on them, so
+  // another filter swaps them in one go, while an edit under the same filter moves only
+  // the rows and numbers that changed.
+  const { page: shownPage = 1, ...shownFilters } = txns.shown[0];
+  const filterKey = JSON.stringify(shownFilters);
 
   const editor = useDialog<Transaction>();
+  const landed = useLanded();
 
-  // Unusual-charge alerts, fetched once and mapped by transaction id. If they fail
-  // to load, the markers are simply left out (DESIGN.md §4.10 feature 6).
+  // Unusual-charge alerts, mapped by transaction id. If they fail to load, the markers
+  // are simply left out (DESIGN.md §4.10 feature 6).
   const alerts = useApi(listAlerts, []);
-  const { hidden: dismissedAlerts, dismiss: dismissAlert } = useAlertDismiss();
+  const { hidden: dismissedAlerts, dismiss } = useDismiss(dismissAlert, restoreAlert);
   const alertByTx = useMemo(() => {
     const map = new Map<number, TransactionAlert>();
     for (const a of alerts.data ?? []) {
@@ -276,12 +279,6 @@ export default function Transactions() {
   }, [txns.data]);
 
   const filtersActive = Boolean(search || type || categoryId || accountId || importId || customRange || params.get("period"));
-  const totals = txns.data?.totals;
-  const pageCount = txns.data ? Math.ceil(txns.data.total / PAGE_SIZE) : 0;
-  const refresh = () => {
-    txns.reload();
-    accounts.reload();
-  };
 
   async function remove(t: Transaction) {
     try {
@@ -290,14 +287,14 @@ export default function Transactions() {
       toast(errorMessage(e), { tone: "error" });
       return;
     }
-    refresh();
+    refreshData();
     toast("Transaction deleted", {
       action: {
         label: "Undo",
         onClick: async () => {
           try {
-            await createTransaction(toInput(t));
-            refresh();
+            landed.mark((await createTransaction(toInput(t))).id);
+            refreshData();
             toast("Transaction restored");
           } catch (e) {
             toast(errorMessage(e), { tone: "error" });
@@ -330,228 +327,217 @@ export default function Transactions() {
       />
 
       {/* ---------- Filters: one row above everything they scope ---------- */}
-      <Reveal index={0}>
-        <Stack direction="row" gap={1.5} flexWrap="wrap" alignItems="center" mb={3}>
-          <TextField
-            size="small"
-            placeholder="Search payee or note"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            sx={{ flex: "1 1 220px", maxWidth: { sm: 300 } }}
-            slotProps={{
-              input: {
-                startAdornment: (
-                  <InputAdornment position="start">
-                    <SearchRoundedIcon fontSize="small" sx={{ color: COLORS.faint }} />
-                  </InputAdornment>
-                ),
-              },
-              htmlInput: { "aria-label": "Search transactions" },
+      <Stack direction="row" gap={1.5} flexWrap="wrap" alignItems="center" mb={3}>
+        <TextField
+          size="small"
+          placeholder="Search payee or note"
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
+          sx={{ flex: "1 1 220px", maxWidth: { sm: 300 } }}
+          slotProps={{
+            input: {
+              startAdornment: (
+                <InputAdornment position="start">
+                  <SearchRoundedIcon fontSize="small" sx={{ color: COLORS.faint }} />
+                </InputAdornment>
+              ),
+            },
+            htmlInput: { "aria-label": "Search transactions" },
+          }}
+        />
+        <Box sx={{ flex: { xs: "1 1 100%", sm: "0 0 auto" } }}>
+          <Segmented
+            label="Type"
+            value={type ?? "all"}
+            options={TYPES}
+            onChange={(v) => update({ type: v === "all" ? null : v, category_id: null })}
+            fullWidth
+          />
+        </Box>
+        <TextField
+          select
+          size="small"
+          label="Category"
+          slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
+          value={categoryValue}
+          onChange={(e) => update({ category_id: e.target.value ? String(e.target.value) : null })}
+          sx={{ minWidth: 160, flex: selectFlex }}
+        >
+          <MenuItem value="">All categories</MenuItem>
+          {categoryOptions.map((c) => (
+            <MenuItem key={c.id} value={c.id}>
+              {c.name}
+            </MenuItem>
+          ))}
+        </TextField>
+        <TextField
+          select
+          size="small"
+          label="Account"
+          slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
+          value={accountValue}
+          onChange={(e) => update({ account_id: e.target.value ? String(e.target.value) : null })}
+          sx={{ minWidth: 150, flex: selectFlex }}
+        >
+          <MenuItem value="">All accounts</MenuItem>
+          {(accounts.data ?? []).map((a) => (
+            <MenuItem key={a.id} value={a.id}>
+              {a.name}
+            </MenuItem>
+          ))}
+        </TextField>
+        <TextField
+          select
+          size="small"
+          label="Period"
+          value={customRange ? "custom" : period}
+          onChange={(e) => update({ period: e.target.value === defaultPeriod ? null : e.target.value, date_from: null, date_to: null })}
+          sx={{ minWidth: 150, flex: selectFlex }}
+        >
+          {customRange && (
+            <MenuItem value="custom">
+              {formatDate(parseDateKey(customRange.from))} – {formatDate(parseDateKey(customRange.to), { year: true })}
+            </MenuItem>
+          )}
+          {PERIODS.map((p) => (
+            <MenuItem key={p.value} value={p.value}>
+              {p.label}
+            </MenuItem>
+          ))}
+        </TextField>
+        {importId && (
+          <Chip
+            icon={<FileUploadOutlinedIcon />}
+            label="From one import"
+            onDelete={() => update({ import_id: null })}
+            sx={{
+              height: 36,
+              background: COLORS.surface,
+              border: `1px solid ${COLORS.border}`,
+              color: COLORS.ink,
+              "& .MuiChip-icon": { color: COLORS.muted, fontSize: 16 },
+              "& .MuiChip-deleteIcon": { color: COLORS.faint, "&:hover": { color: COLORS.ink } },
             }}
           />
-          <ToggleButtonGroup
-            exclusive
-            size="small"
-            value={type ?? "all"}
-            onChange={(_, v) => v && update({ type: v === "all" ? null : v, category_id: null })}
-            aria-label="Type"
-            sx={{ flex: { xs: "1 1 100%", sm: "0 0 auto" }, "& .MuiToggleButton-root": { flex: { xs: 1, sm: "0 0 auto" } } }}
-          >
-            <ToggleButton value="all">All</ToggleButton>
-            <ToggleButton value="expense">Expenses</ToggleButton>
-            <ToggleButton value="income">Income</ToggleButton>
-          </ToggleButtonGroup>
-          <TextField
-            select
-            size="small"
-            label="Category"
-            slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
-            value={categoryValue}
-            onChange={(e) => update({ category_id: e.target.value ? String(e.target.value) : null })}
-            sx={{ minWidth: 160, flex: selectFlex }}
-          >
-            <MenuItem value="">All categories</MenuItem>
-            {categoryOptions.map((c) => (
-              <MenuItem key={c.id} value={c.id}>
-                {c.name}
-              </MenuItem>
-            ))}
-          </TextField>
-          <TextField
-            select
-            size="small"
-            label="Account"
-            slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
-            value={accountValue}
-            onChange={(e) => update({ account_id: e.target.value ? String(e.target.value) : null })}
-            sx={{ minWidth: 150, flex: selectFlex }}
-          >
-            <MenuItem value="">All accounts</MenuItem>
-            {(accounts.data ?? []).map((a) => (
-              <MenuItem key={a.id} value={a.id}>
-                {a.name}
-              </MenuItem>
-            ))}
-          </TextField>
-          <TextField
-            select
-            size="small"
-            label="Period"
-            value={customRange ? "custom" : period}
-            onChange={(e) => update({ period: e.target.value === defaultPeriod ? null : e.target.value, date_from: null, date_to: null })}
-            sx={{ minWidth: 150, flex: selectFlex }}
-          >
-            {customRange && (
-              <MenuItem value="custom">
-                {formatDate(parseDateKey(customRange.from))} – {formatDate(parseDateKey(customRange.to), { year: true })}
-              </MenuItem>
-            )}
-            {PERIODS.map((p) => (
-              <MenuItem key={p.value} value={p.value}>
-                {p.label}
-              </MenuItem>
-            ))}
-          </TextField>
-          {importId && (
-            <Chip
-              icon={<FileUploadOutlinedIcon />}
-              label="From one import"
-              onDelete={() => update({ import_id: null })}
-              sx={{
-                height: 36,
-                background: COLORS.surface,
-                border: `1px solid ${COLORS.border}`,
-                color: COLORS.ink,
-                "& .MuiChip-icon": { color: COLORS.muted, fontSize: 17 },
-                "& .MuiChip-deleteIcon": { color: COLORS.faint, "&:hover": { color: COLORS.ink } },
-              }}
-            />
-          )}
-          {filtersActive && (
-            <Button size="small" onClick={clearFilters}>
-              Clear filters
-            </Button>
-          )}
-        </Stack>
-      </Reveal>
+        )}
+        {filtersActive && (
+          <Button size="small" onClick={clearFilters}>
+            Clear filters
+          </Button>
+        )}
+      </Stack>
 
       {/* ---------- Totals for the filtered set ---------- */}
-      <Reveal index={1}>
-        <Panel sx={{ mb: 3 }}>
-          <Box
-            sx={{
-              display: "grid",
-              gridTemplateColumns: { xs: "1fr 1fr", md: "repeat(4, 1fr)" },
-              gap: 3,
-              ...refetchSx(txns.loading && Boolean(totals)),
-            }}
-          >
-            {totals ? (
-              <>
-                <Stat label="Income" value={totals.income} format={formatRupees} />
-                <Stat label="Expenses" value={totals.expense} format={formatRupees} />
-                <Stat label="Net" value={totals.income - totals.expense} format={formatRupeesSigned} />
-                <Stat label="Transactions" value={txns.data!.total} format={formatCount} />
-              </>
-            ) : (
-              Array.from({ length: 4 }, (_, i) => <SkeletonStat key={i} />)
-            )}
-          </Box>
-        </Panel>
-      </Reveal>
+      <Panel sx={{ mb: 3 }}>
+        <Load
+          of={txns}
+          skeleton={
+            <Box sx={statsGrid}>
+              {[0, 1, 2, 3].map((i) => (
+                <SkeletonStat key={i} />
+              ))}
+            </Box>
+          }
+        >
+          {({ totals, total }) => (
+            <Box key={filterKey} sx={statsGrid}>
+              <Stat label="Income" value={totals.income} format={formatRupees} />
+              <Stat label="Expenses" value={totals.expense} format={formatRupees} />
+              <Stat label="Net" value={totals.income - totals.expense} format={formatRupeesSigned} />
+              <Stat label="Transactions" value={total} format={formatCount} />
+            </Box>
+          )}
+        </Load>
+      </Panel>
 
       {/* ---------- List ---------- */}
-      <Reveal index={2}>
-        <Panel>
-          {txns.error && (
-            <Box mb={2}>
-              <ErrorNotice message={txns.error} onRetry={txns.reload} />
-            </Box>
-          )}
-          {!txns.data && txns.loading && <SkeletonRows rows={8} />}
-          {txns.data && txns.data.total === 0 && (
-            <EmptyState
-              icon={<ReceiptLongOutlinedIcon />}
-              title={filtersActive ? "Nothing matches these filters" : "No transactions this month"}
-              body={filtersActive ? "Try a wider period or clear the filters." : "Add your first one, or look at an earlier period."}
-              action={
-                filtersActive ? (
-                  <Button variant="outlined" onClick={clearFilters}>
-                    Clear filters
-                  </Button>
-                ) : (
-                  <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => editor.show(null)}>
-                    Add transaction
-                  </Button>
-                )
-              }
-            />
-          )}
-
-          {txns.data && (
-            <Box key={txns.data.key} className="cs-fade" sx={refetchSx(txns.loading)}>
-              <TransitionGroup component={null}>
-                {groups.map((group) => (
-                  <Collapse key={group.day}>
-                    <Box
-                      component="section"
-                      aria-label={formatDayLabel(group.items[0].date)}
-                      mb={1}
-                      sx={{
-                        "& .tx-row": { borderBottom: `1px solid ${COLORS.border}` },
-                        "& > .MuiCollapse-root:last-child .tx-row": { borderBottom: "none" },
-                      }}
-                    >
-                      <Stack direction="row" justifyContent="space-between" sx={{ py: 1, borderBottom: `1px solid ${COLORS.border}` }}>
-                        <Typography fontSize={12.5} fontWeight={600} color={COLORS.muted}>
-                          {formatDayLabel(group.items[0].date)}
-                        </Typography>
-                        <Typography fontSize={12.5} fontFamily={FONT_MONO} color={COLORS.muted} sx={{ fontVariantNumeric: "tabular-nums" }}>
-                          {formatINR(group.net, { sign: true })}
-                        </Typography>
-                      </Stack>
-                      <TransitionGroup component={null}>
-                        {group.items.map((t) => (
-                          <Collapse key={t.id}>
-                            <TransactionRow
-                              t={t}
-                              category={categoryById.get(t.category_id)}
-                              color={colors.get(t.category_id)}
-                              account={t.account_id ? accountById.get(t.account_id) : undefined}
-                              alert={alertByTx.get(t.id)}
-                              onOpen={() => editor.show(t)}
-                              onLooksFine={() => {
-                                const a = alertByTx.get(t.id);
-                                if (a) dismissAlert(a);
-                              }}
-                              onDelete={() => remove(t)}
-                            />
-                          </Collapse>
-                        ))}
-                      </TransitionGroup>
-                    </Box>
-                  </Collapse>
-                ))}
-              </TransitionGroup>
-            </Box>
-          )}
-
-          {pageCount > 1 && (
-            <Stack direction={{ xs: "column", sm: "row" }} justifyContent="space-between" alignItems="center" gap={1.5} mt={2}>
-              <Typography fontSize={13} color={COLORS.muted}>
-                Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, txns.data!.total)} of {txns.data!.total}
-              </Typography>
-              <Pagination
-                count={pageCount}
-                page={page}
-                onChange={(_, p) => update({ page: p === 1 ? null : String(p) })}
-                shape="rounded"
-                size="small"
+      <Panel>
+        <Load of={txns} skeleton={<SkeletonRows rows={8} />}>
+          {({ total }) =>
+            total === 0 ? (
+              <EmptyState
+                icon={<ReceiptLongOutlinedIcon />}
+                title={filtersActive ? "Nothing matches these filters" : "No transactions this month"}
+                body={filtersActive ? "Try a wider period or clear the filters." : "Add your first one, or look at an earlier period."}
+                action={
+                  filtersActive ? (
+                    <Button variant="outlined" onClick={clearFilters}>
+                      Clear filters
+                    </Button>
+                  ) : (
+                    <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => editor.show(null)}>
+                      Add transaction
+                    </Button>
+                  )
+                }
               />
-            </Stack>
-          )}
-        </Panel>
-      </Reveal>
+            ) : (
+              <Fragment key={filterKey}>
+                <Sheet at={shownPage}>
+                  <TransitionGroup component={null}>
+                    {groups.map((group) => (
+                      <Collapse key={group.day}>
+                        <Box
+                          component="section"
+                          aria-label={formatDayLabel(group.items[0].date)}
+                          mb={1}
+                          sx={{
+                            "& .tx-row": { borderBottom: `1px solid ${COLORS.border}` },
+                            "& > .MuiCollapse-root:last-child .tx-row": { borderBottom: "none" },
+                          }}
+                        >
+                          <Stack direction="row" justifyContent="space-between" sx={{ py: 1, borderBottom: `1px solid ${COLORS.border}` }}>
+                            <Typography fontSize={13} fontWeight={600} color={COLORS.muted}>
+                              {formatDayLabel(group.items[0].date)}
+                            </Typography>
+                            <Typography fontSize={13} color={COLORS.muted}>
+                              {formatINR(group.net, { sign: true })}
+                            </Typography>
+                          </Stack>
+                          <TransitionGroup component={null}>
+                            {group.items.map((t) => {
+                              const alert = alertByTx.get(t.id);
+                              return (
+                                <Collapse key={t.id}>
+                                  <TransactionRow
+                                    t={t}
+                                    className={landed.classFor(t.id)}
+                                    category={categoryById.get(t.category_id)}
+                                    color={colors.get(t.category_id)}
+                                    account={t.account_id ? accountById.get(t.account_id) : undefined}
+                                    alert={alert}
+                                    onOpen={() => editor.show(t)}
+                                    onLooksFine={() => alert && dismiss(alert.id)}
+                                    onDelete={() => remove(t)}
+                                  />
+                                </Collapse>
+                              );
+                            })}
+                          </TransitionGroup>
+                        </Box>
+                      </Collapse>
+                    ))}
+                  </TransitionGroup>
+                </Sheet>
+                {total > PAGE_SIZE && (
+                  <Stack direction={{ xs: "column", sm: "row" }} justifyContent="space-between" alignItems="center" gap={1.5} mt={2}>
+                    <Typography fontSize={13} color={COLORS.muted}>
+                      Showing {(shownPage - 1) * PAGE_SIZE + 1}–{Math.min(shownPage * PAGE_SIZE, total)} of {total}
+                    </Typography>
+                    <Pagination
+                      count={Math.ceil(total / PAGE_SIZE)}
+                      page={page}
+                      onChange={(_, p) => update({ page: p === 1 ? null : String(p) })}
+                      shape="rounded"
+                      size="small"
+                    />
+                  </Stack>
+                )}
+              </Fragment>
+            )
+          }
+        </Load>
+      </Panel>
 
       <TransactionDialog
         key={editor.key}
@@ -561,8 +547,8 @@ export default function Transactions() {
         categories={categories.data ?? []}
         accounts={accounts.data ?? []}
         onClose={editor.close}
-        onSaved={(_, action) => {
-          refresh();
+        onSaved={(saved, action) => {
+          landed.mark(saved.id);
           toast(action === "created" ? "Transaction added" : "Transaction updated");
         }}
         onDelete={(t) => {

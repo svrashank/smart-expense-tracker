@@ -1,24 +1,14 @@
 import { Box } from "@mui/material";
-import { COLORS } from "../theme";
+import { COLORS, tint } from "../theme";
+import { useDrawIn } from "../hooks/useDrawIn";
 import { useEntered } from "../hooks/useEntered";
 import { DURATION, transition } from "../lib/motion";
 
-// Thin progress bar. `value` is a fraction; anything above 1 is drawn full.
-// Grows in from zero on mount, then slides between values when `value` changes.
-export default function Meter({
-  value,
-  color = COLORS.accent,
-  track = COLORS.bg,
-  height = 6,
-  label,
-}: {
-  value: number;
-  color?: string;
-  track?: string;
-  height?: number;
-  label?: string;
-}) {
-  const entered = useEntered();
+// Thin progress bar. `value` is a fraction; anything above 1 is drawn full. It fills
+// the first time its page is opened, then only moves when `value` changes. The track
+// is a light step of the bar's own colour.
+export default function Meter({ value, color = COLORS.ink, height = 6, label }: { value: number; color?: string; height?: number; label?: string }) {
+  const entered = useEntered(useDrawIn());
   const fraction = Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
   return (
     <Box
@@ -27,7 +17,7 @@ export default function Meter({
       aria-valuenow={Math.round(fraction * 100)}
       aria-valuemin={0}
       aria-valuemax={100}
-      sx={{ height, borderRadius: height, background: track, overflow: "hidden", transition: transition("background-color", DURATION.slow) }}
+      sx={{ height, borderRadius: height, background: tint(color, 0.14), overflow: "hidden", transition: transition("background-color", DURATION.settle) }}
     >
       <Box
         sx={{
@@ -35,7 +25,7 @@ export default function Meter({
           width: entered ? `${fraction * 100}%` : 0,
           background: color,
           borderRadius: height,
-          transition: transition("width, background-color", DURATION.slow),
+          transition: transition("width, background-color", DURATION.settle),
         }}
       />
     </Box>

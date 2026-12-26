@@ -4,14 +4,14 @@ import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import CategoryDot from "../CategoryDot";
 import { TransitionGroup } from "../motion";
-import Badge from "./Badge";
+import Badge from "../Badge";
 import type { Category, ImportRow, Transaction } from "../../api/types";
 import { formatDate, formatINR, formatRupees } from "../../lib/format";
-import { DURATION, transition } from "../../lib/motion";
-import { COLORS, FONT_MONO } from "../../theme";
+import { transition } from "../../lib/motion";
+import { COLORS, tint } from "../../theme";
 import { reasonLabel } from "./labels";
 
-const COLUMNS = { xs: "34px minmax(0, 1fr) auto", md: "40px 64px minmax(0, 1fr) minmax(170px, 216px) 112px 68px" };
+const COLUMNS = { xs: "34px minmax(0, 1fr) auto", md: "40px 64px minmax(0, 1fr) minmax(170px, 216px) 128px 68px" };
 const wide = { display: { xs: "none", md: "block" } };
 
 export interface RowCallbacks {
@@ -29,8 +29,8 @@ function duplicateTip(match: Transaction | undefined) {
 function CategoryControl({ row, category, color, onPick }: { row: ImportRow; category: Category | undefined; color: string | undefined; onPick: RowCallbacks["onPickCategory"] }) {
   if (!row.include && !category) {
     return (
-      <Typography fontSize={13} color={COLORS.faint}>
-        — Skipped
+      <Typography fontSize={13} color={COLORS.muted}>
+        Skipped
       </Typography>
     );
   }
@@ -54,14 +54,13 @@ function CategoryControl({ row, category, color, onPick }: { row: ImportRow; cat
           ml: -0.75,
           border: "none",
           borderRadius: "4px",
-          fontFamily: "inherit",
           cursor: "pointer",
           background: needs ? COLORS.warningSoft : "transparent",
           color: needs ? COLORS.warning : COLORS.ink,
-          fontSize: needs ? 12.5 : 13.5,
+          fontSize: needs ? 13 : 14,
           fontWeight: needs ? 600 : 500,
-          transition: transition("background-color", DURATION.instant),
-          "&:hover": { background: needs ? COLORS.warningSoft : COLORS.bg, filter: needs ? "brightness(0.97)" : "none" },
+          transition: transition("background-color"),
+          "&:hover": { background: needs ? tint(COLORS.warning, 0.22) : COLORS.bg },
           "&:focus-visible": { outline: `2px solid ${COLORS.accent}`, outlineOffset: 1 },
         }}
       >
@@ -73,7 +72,7 @@ function CategoryControl({ row, category, color, onPick }: { row: ImportRow; cat
       </Box>
       {label && (
         <Tooltip title={row.reason ?? ""} placement="bottom-start" enterTouchDelay={0}>
-          <Typography fontSize={11.5} color={COLORS.muted} mt={0.25} noWrap tabIndex={0} sx={{ width: "fit-content", maxWidth: "100%", cursor: "help", "&:focus-visible": { outline: `2px solid ${COLORS.accent}` } }}>
+          <Typography fontSize={12} color={COLORS.muted} mt={0.25} noWrap tabIndex={0} sx={{ width: "fit-content", maxWidth: "100%", cursor: "help", "&:focus-visible": { outline: `2px solid ${COLORS.accent}` } }}>
             {label}
           </Typography>
         </Tooltip>
@@ -110,7 +109,7 @@ function Name({ row, onRename }: { row: ImportRow; onRename: RowCallbacks["onRen
         onKeyDown={onKey}
         onFocus={(e) => e.target.select()}
         inputProps={{ "aria-label": "Description", maxLength: 80 }}
-        sx={{ flex: 1, minWidth: 0, fontSize: 14.5, fontWeight: 600, color: COLORS.ink, borderBottom: `1.5px solid ${COLORS.accent}`, "& input": { p: "1px 0" } }}
+        sx={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 600, color: COLORS.ink, boxShadow: `0 2px 0 ${COLORS.accent}`, "& input": { p: "1px 0" } }}
       />
     );
   }
@@ -131,13 +130,12 @@ function Name({ row, onRename }: { row: ImportRow; onRename: RowCallbacks["onRen
         p: 0,
         border: "none",
         background: "none",
-        fontFamily: "inherit",
-        fontSize: 14.5,
+        fontSize: 14,
         fontWeight: 600,
         color: COLORS.ink,
         cursor: "text",
         textAlign: "left",
-        "& .edit": { opacity: 0, transition: transition("opacity", DURATION.instant) },
+        "& .edit": { opacity: 0, transition: transition("opacity") },
         "&:hover .edit, &:focus-visible .edit": { opacity: 1 },
         "&:focus-visible": { outline: `2px solid ${COLORS.accent}`, outlineOffset: 2, borderRadius: "2px" },
       }}
@@ -168,7 +166,7 @@ const ReviewRow = memo(function ReviewRow({
   callbacks: RowCallbacks;
 }) {
   const income = row.type === "income";
-  const dim = { opacity: row.include ? 1 : 0.55, transition: transition("opacity", DURATION.fast) };
+  const dim = { opacity: row.include ? 1 : 0.55, transition: transition("opacity") };
   const duplicate = row.flags.includes("duplicate");
   const transfer = row.flags.includes("transfer");
   const sub = row.time ?? (yearHint ? row.date.slice(0, 4) : null);
@@ -200,9 +198,9 @@ const ReviewRow = memo(function ReviewRow({
         minHeight: 64,
         borderBottom: `1px solid ${COLORS.border}`,
         background: selected ? COLORS.accentSoft : "transparent",
-        transition: transition("background-color", DURATION.instant),
+        transition: transition("background-color"),
         "&:hover": { background: selected ? COLORS.accentSoft : COLORS.bg },
-        "& .row-skip": { opacity: { md: 0 }, transition: transition("opacity", DURATION.instant) },
+        "& .row-skip": { opacity: { md: 0 }, transition: transition("opacity") },
         "&:hover .row-skip, &:focus-within .row-skip": { opacity: 1 },
         "@media (hover: none)": { "& .row-skip": { opacity: 1 } },
       }}
@@ -218,11 +216,11 @@ const ReviewRow = memo(function ReviewRow({
       </Box>
 
       <Box role="cell" sx={{ ...wide, ...dim }}>
-        <Typography fontFamily={FONT_MONO} fontSize={12.5} color={COLORS.muted} noWrap sx={{ fontVariantNumeric: "tabular-nums" }}>
+        <Typography fontSize={13} color={COLORS.muted} noWrap>
           {formatDate(row.date)}
         </Typography>
         {sub && (
-          <Typography fontFamily={FONT_MONO} fontSize={11} color={COLORS.faint}>
+          <Typography fontSize={12} color={COLORS.muted}>
             {sub}
           </Typography>
         )}
@@ -242,8 +240,8 @@ const ReviewRow = memo(function ReviewRow({
             </Badge>
           )}
         </Stack>
-        <Tooltip title={row.raw_description} placement="bottom-start" enterDelay={400} slotProps={{ tooltip: { sx: { fontFamily: FONT_MONO, fontSize: 11.5, maxWidth: 520 } } }}>
-          <Typography fontFamily={FONT_MONO} fontSize={11.5} color={COLORS.faint} noWrap mt={0.25} sx={dim}>
+        <Tooltip title={row.raw_description} placement="bottom-start" enterDelay={400} slotProps={{ tooltip: { sx: { fontSize: 12, maxWidth: 520 } } }}>
+          <Typography fontSize={12} color={COLORS.muted} noWrap mt={0.25} sx={dim}>
             {row.raw_description}
           </Typography>
         </Tooltip>
@@ -259,16 +257,16 @@ const ReviewRow = memo(function ReviewRow({
 
       <Box role="cell" textAlign="right" sx={{ alignSelf: { xs: "start", md: "center" } }}>
         <Box sx={dim}>
-          <Typography fontFamily={FONT_MONO} fontSize={14} fontWeight={600} color={income ? COLORS.accent : COLORS.ink} noWrap sx={{ fontVariantNumeric: "tabular-nums" }}>
+          <Typography fontSize={14} fontWeight={600} color={income ? COLORS.positive : COLORS.ink} noWrap>
             {formatINR(income ? row.amount : -row.amount, { sign: true })}
           </Typography>
-          <Typography fontFamily={FONT_MONO} fontSize={11.5} color={COLORS.faint} noWrap sx={{ fontVariantNumeric: "tabular-nums" }}>
+          <Typography fontSize={12} color={COLORS.muted} noWrap>
             <Box component="span" sx={{ display: { md: "none" } }}>
               {formatDate(row.date, { year: yearHint })}
             </Box>
             {row.balance !== null && (
               <Box component="span" sx={wide} title="Balance after this row, from the statement">
-                bal {formatRupees(row.balance)}
+                Balance {formatRupees(row.balance)}
               </Box>
             )}
           </Typography>
@@ -320,7 +318,7 @@ export default function ReviewRows({
           py: 0.25,
           borderBottom: `1px solid ${COLORS.border}`,
           color: COLORS.muted,
-          fontSize: 12.5,
+          fontSize: 13,
           fontWeight: 500,
         }}
       >

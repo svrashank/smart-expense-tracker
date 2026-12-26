@@ -5,14 +5,14 @@ import { COLORS } from "../../theme";
 // Display rules for health checks, shared by the Insights checklist and the
 // Overview's Insights panel.
 export const STATUS: Record<HealthStatus, { color: string; label: string }> = {
-  good: { color: COLORS.accent, label: "Good" },
+  good: { color: COLORS.positive, label: "Good" },
   fair: { color: COLORS.warning, label: "Fair" },
   poor: { color: COLORS.negative, label: "Needs attention" },
   unknown: { color: COLORS.faint, label: "Not enough data" },
 };
 
-// Needs/wants/savings colours: neutral inks for spending, the accent for what's kept.
-export const SPLIT_COLORS = [COLORS.muted, COLORS.faint, COLORS.accent];
+// Needs/wants/savings colours: neutral inks for spending, green for what's kept.
+export const SPLIT_COLORS = [COLORS.muted, COLORS.faint, COLORS.positive];
 
 export function checkValue(c: HealthCheck): string {
   if (c.status === "unknown" || c.value === null) return "—";
@@ -48,4 +48,3 @@ export function targetText(c: HealthCheck): string {
       return "target all on pace";
   }
 }
-

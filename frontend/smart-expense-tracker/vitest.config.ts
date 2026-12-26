@@ -10,6 +10,8 @@ export default mergeConfig(
       environment: 'node',
       include: ['src/**/*.test.ts'],
       setupFiles: ['src/test/setup.ts'],
+      // Vitest empties CSS files unless told otherwise; design.test.ts reads this one.
+      css: { include: [/index\.css/] },
       // The app is India-only and the mock data is in local time, so pin the zone:
       // the tests must give the same answer on a laptop in IST and on a CI box in UTC.
       env: { TZ: 'Asia/Kolkata' },

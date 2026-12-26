@@ -17,10 +17,10 @@ describe("categoryColors", () => {
     expect(a.get(3)).toBe(CATEGORY_PALETTE[2]);
   });
 
-  it("gives every income category the accent", () => {
+  it("gives every income category the colour of money coming in", () => {
     const colors = categoryColors([income(9), income(10), expense(1)]);
-    expect(colors.get(9)).toBe(COLORS.accent);
-    expect(colors.get(10)).toBe(COLORS.accent);
+    expect(colors.get(9)).toBe(COLORS.positive);
+    expect(colors.get(10)).toBe(COLORS.positive);
     expect(colors.get(1)).toBe(CATEGORY_PALETTE[0]);
   });
 

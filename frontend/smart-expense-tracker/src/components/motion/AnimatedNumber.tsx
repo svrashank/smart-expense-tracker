@@ -1,29 +1,13 @@
 import { useCountUp } from "../../hooks/useCountUp";
+import { visuallyHidden } from "../styles";
 
-const visuallyHidden = {
-  position: "absolute",
-  width: 1,
-  height: 1,
-  overflow: "hidden",
-  clip: "rect(0 0 0 0)",
-  whiteSpace: "nowrap",
-} as const;
-
-// A number that counts into place and tweens when it changes. Screen readers get
-// only the final value.
-//   <AnimatedNumber value={balance} format={(n) => formatINR(Math.round(n))} />
-export default function AnimatedNumber({
-  value,
-  format = (n) => String(Math.round(n)),
-  duration,
-}: {
-  value: number;
-  format?: (n: number) => string;
-  duration?: number;
-}) {
-  const shown = useCountUp(value, { duration });
+// A number that rolls to its new value when it changes. Screen readers get only the
+// final value.
+//   <AnimatedNumber value={balance} format={formatRupees} />
+export default function AnimatedNumber({ value, format = (n) => String(Math.round(n)) }: { value: number; format?: (n: number) => string }) {
+  const shown = useCountUp(value);
   return (
-    <span style={{ fontVariantNumeric: "tabular-nums" }}>
+    <span>
       <span aria-hidden>{format(shown)}</span>
       <span style={visuallyHidden}>{format(value)}</span>
     </span>

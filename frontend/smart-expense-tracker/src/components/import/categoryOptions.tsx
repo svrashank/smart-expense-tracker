@@ -1,7 +1,7 @@
 import { ListSubheader, MenuItem, Stack } from "@mui/material";
 import CategoryDot from "../CategoryDot";
+import { menuHeadingSx } from "../styles";
 import type { Category } from "../../api/types";
-import { COLORS } from "../../theme";
 
 // <MenuItem>s for a category select, grouped into spending and income, each with
 // its colour dot. Use as the children of a TextField select.
@@ -11,7 +11,7 @@ export function categoryOptions(categories: Category[], colors: Map<number, stri
     ["Income", categories.filter((c) => c.type === "income")],
   ];
   return groups.flatMap(([label, items]) => [
-    <ListSubheader key={label} sx={{ fontSize: 11.5, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase", color: COLORS.muted, lineHeight: "32px" }}>
+    <ListSubheader key={label} sx={menuHeadingSx}>
       {label}
     </ListSubheader>,
     ...items.map((c) => (

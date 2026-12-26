@@ -26,9 +26,10 @@ import type { Budget, BudgetSuggestion, Category } from "../../api/types";
 import { useApi } from "../../hooks/useApi";
 import { useToast } from "../../context/toast";
 import { categoryColors } from "../../lib/categories";
-import { formatINR } from "../../lib/format";
+import { formatRupees } from "../../lib/format";
+import { refreshData } from "../../lib/queryClient";
 import { parseAmount } from "../../lib/validation";
-import { COLORS, FONT_MONO } from "../../theme";
+import { COLORS } from "../../theme";
 
 const plural = (n: number) => `${n} budget${n === 1 ? "" : "s"}`;
 
@@ -84,13 +85,13 @@ function SuggestionRow({
       <Box sx={{ gridArea: "label", minWidth: 0 }}>
         <Stack direction="row" alignItems="center" gap={1} minWidth={0}>
           <CategoryDot color={color} size={8} />
-          <Typography fontSize={14.5} fontWeight={600} color={COLORS.ink} noWrap>
+          <Typography fontSize={14} fontWeight={600} color={COLORS.ink} noWrap>
             {name}
           </Typography>
         </Stack>
-        <Typography fontFamily={FONT_MONO} fontSize={12.5} color={COLORS.muted} mt={0.25} sx={{ fontVariantNumeric: "tabular-nums" }}>
-          typical {formatINR(s.median_3m)} · last month {formatINR(s.last_month)}
-          {s.current_budget !== null && ` · now ${formatINR(s.current_budget)}`}
+        <Typography fontSize={13} color={COLORS.muted} mt={0.25}>
+          Typical {formatRupees(s.median_3m)} · last month {formatRupees(s.last_month)}
+          {s.current_budget !== null && ` · budget now ${formatRupees(s.current_budget)}`}
         </Typography>
       </Box>
       <Box sx={{ gridArea: "field", maxWidth: { xs: 220, md: "none" } }}>
@@ -105,7 +106,7 @@ function SuggestionRow({
         />
       </Box>
       <Box sx={{ gridArea: "reason", minWidth: 0 }}>
-        <Typography fontSize={12} color={error ? COLORS.negative : COLORS.muted} lineHeight={1.4}>
+        <Typography fontSize={12} color={error ? COLORS.negative : COLORS.muted}>
           {error ?? s.reason}
         </Typography>
       </Box>
@@ -123,7 +124,6 @@ export default function SuggestBudgetsDialog({
   categories,
   budgets,
   onClose,
-  onSaved,
 }: {
   open: boolean;
   month: number;
@@ -131,14 +131,13 @@ export default function SuggestBudgetsDialog({
   categories: Category[];
   budgets: Budget[]; // this month's, to find the ids to update
   onClose: () => void;
-  onSaved: () => void; // refetch the page (also after a partial save)
 }) {
   const theme = useTheme();
   const fullScreen = useMediaQuery(theme.breakpoints.down("sm"));
   const toast = useToast();
-  const suggestions = useApi(() => listBudgetSuggestions(month, year), [month, year]);
+  const suggestions = useApi(listBudgetSuggestions, [month, year]);
   // Only for the "your average income is" note; left out if it fails.
-  const snapshot = useApi(() => getSnapshot(month, year), [month, year]);
+  const snapshot = useApi(getSnapshot, [month, year]);
 
   // Rows keep their defaults (ticked when there's no budget yet, the suggested
   // amount) until the user changes them.
@@ -209,13 +208,12 @@ export default function SuggestBudgetsDialog({
     results.forEach((r, i) => r.status === "rejected" && failures.set(ticked[i].category_id, errorMessage(r.reason)));
     const done = savedCount + results.length - failures.size;
 
+    if (done > savedCount) refreshData();
     if (failures.size === 0) {
-      onSaved();
       onClose();
       toast(`${plural(done)} set for ${monthName(month, year)}.`);
       return;
     }
-    if (done > savedCount) onSaved();
     setSavedCount(done);
     setRowErrors(failures);
     setFailedOnly(new Set(failures.keys()));
@@ -238,7 +236,7 @@ export default function SuggestBudgetsDialog({
       <form onSubmit={handleSubmit} noValidate>
         <DialogTitle>Suggested budgets for {monthName(month, year)}</DialogTitle>
         <DialogContent>
-          <Typography variant="body2" color={COLORS.muted} mb={2}>
+          <Typography fontSize={14} color={COLORS.muted} mb={2}>
             Based on your last 3 full months. Untick any you don't want, and change any amount.
           </Typography>
           <Collapse in={Boolean(error)} unmountOnExit>
@@ -282,12 +280,12 @@ export default function SuggestBudgetsDialog({
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2.5, pt: 1.5, flexWrap: "wrap", gap: 1, "& > :not(style) ~ :not(style)": { ml: 0 } }}>
           {hasRows && (
-            <Typography fontSize={13} color={COLORS.muted} sx={{ fontVariantNumeric: "tabular-nums", flex: { xs: "1 1 100%", sm: "1 1 auto" } }}>
+            <Typography fontSize={13} color={COLORS.muted} sx={{ flex: { xs: "1 1 100%", sm: "1 1 auto" } }}>
               Total{" "}
-              <Box component="span" fontFamily={FONT_MONO} fontWeight={600} color={COLORS.ink}>
-                {formatINR(total)}
+              <Box component="span" fontWeight={600} color={COLORS.ink}>
+                {formatRupees(total)}
               </Box>
-              {income !== null && ` · your average income is ${formatINR(Math.round(income))}`}
+              {income !== null && ` · your average income is ${formatRupees(income)}`}
             </Typography>
           )}
           <Box flex={hasRows ? { xs: 1, sm: "0 0 auto" } : 1} />

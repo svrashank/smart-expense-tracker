@@ -2,8 +2,10 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { GlobalStyles } from '@mui/material'
 import { ThemeProvider } from '@mui/material/styles'
+import { QueryClientProvider } from '@tanstack/react-query'
 import './index.css'
 import App from './App.tsx'
+import { queryClient } from './lib/queryClient'
 import { colorSchemeStyles, MODE_STORAGE_KEY, muiTheme } from './theme'
 import ToastProvider from './components/ToastProvider'
 
@@ -13,9 +15,11 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ThemeProvider theme={muiTheme} defaultMode="system" modeStorageKey={MODE_STORAGE_KEY} disableTransitionOnChange>
       <GlobalStyles styles={colorSchemeStyles} />
-      <ToastProvider>
-        <App />
-      </ToastProvider>
+      <QueryClientProvider client={queryClient}>
+        <ToastProvider>
+          <App />
+        </ToastProvider>
+      </QueryClientProvider>
     </ThemeProvider>
   </StrictMode>,
 )

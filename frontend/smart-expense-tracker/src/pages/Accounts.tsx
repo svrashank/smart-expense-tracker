@@ -13,26 +13,27 @@ import FileUploadOutlinedIcon from "@mui/icons-material/FileUploadOutlined";
 import type { SvgIconComponent } from "@mui/icons-material";
 import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
+import Load from "../components/Load";
 import Stat from "../components/Stat";
 import EmptyState from "../components/EmptyState";
 import RowMenu from "../components/RowMenu";
 import FormDialog from "../components/FormDialog";
 import ConfirmDialog from "../components/ConfirmDialog";
 import MoneyField from "../components/MoneyField";
-import { ErrorNotice } from "../components/LoadState";
 import { SkeletonRows, SkeletonStat } from "../components/Skeletons";
-import { Reveal, TransitionGroup } from "../components/motion";
-import { refetchSx, statStripSx } from "../components/styles";
+import { AnimatedNumber, TransitionGroup } from "../components/motion";
+import { statStripSx } from "../components/styles";
 import { createAccount, deleteAccount, listAccounts, listHoldings, updateAccount } from "../api";
 import { ApiError } from "../api/errors";
 import type { Account, AccountType } from "../api/types";
-import { useApi } from "../hooks/useApi";
+import { combine, useApi } from "../hooks/useApi";
 import { useDialog } from "../hooks/useDialog";
+import { useLanded } from "../hooks/useLanded";
 import { useToast } from "../context/toast";
 import { ACCOUNT_TYPE_LABELS } from "../lib/categories";
 import { formatINR, formatRupees } from "../lib/format";
 import { parseAmount, required } from "../lib/validation";
-import { COLORS, FONT_MONO } from "../theme";
+import { COLORS } from "../theme";
 
 const GROUPS: { type: AccountType; title: string; icon: SvgIconComponent }[] = [
   { type: "bank", title: "Bank accounts", icon: AccountBalanceOutlinedIcon },
@@ -56,7 +57,7 @@ function AccountDialog({
   open: boolean;
   account: Account | null;
   onClose: () => void;
-  onSaved: (action: "created" | "updated") => void;
+  onSaved: (saved: Account, action: "created" | "updated") => void;
 }) {
   const [type, setType] = useState<AccountType>(account?.type ?? "bank");
   const [name, setName] = useState(account?.name ?? "");
@@ -79,9 +80,8 @@ function AccountDialog({
       last4: hasNumber ? last4 || null : null,
       opening_balance: isCard ? -amount : amount,
     };
-    if (account) await updateAccount(account.id, input);
-    else await createAccount(input);
-    onSaved(account ? "updated" : "created");
+    if (account) onSaved(await updateAccount(account.id, input), "updated");
+    else onSaved(await createAccount(input), "created");
   }
 
   return (
@@ -137,6 +137,7 @@ function AccountDialog({
 
 function AccountRow({
   account: a,
+  className = "",
   icon: Icon,
   onEdit,
   onDelete,
@@ -144,6 +145,7 @@ function AccountRow({
   onImport,
 }: {
   account: Account;
+  className?: string;
   icon: SvgIconComponent;
   onEdit: () => void;
   onDelete: () => void;
@@ -153,7 +155,7 @@ function AccountRow({
   const isCard = a.type === "credit_card";
   const owed = isCard ? Math.max(0, -a.balance) : 0;
   return (
-    <Stack className="account-row" direction="row" alignItems="center" gap={1.75} sx={{ py: 1.5 }}>
+    <Stack className={`account-row ${className}`} direction="row" alignItems="center" gap={1.75} sx={{ py: 1.5 }}>
       <Box
         sx={{
           width: 38,
@@ -167,25 +169,24 @@ function AccountRow({
           flexShrink: 0,
         }}
       >
-        <Icon sx={{ fontSize: 19 }} />
+        <Icon sx={{ fontSize: 20 }} />
       </Box>
       <Box flex={1} minWidth={0}>
-        <Typography fontWeight={600} fontSize={14.5} color={COLORS.ink} noWrap>
+        <Typography fontWeight={600} fontSize={14} color={COLORS.ink} noWrap>
           {a.name}
         </Typography>
-        <Typography fontSize={12.5} color={COLORS.muted} noWrap>
+        {/* Wraps on phones: the last 4 digits are what tells two accounts apart. */}
+        <Typography fontSize={13} color={COLORS.muted}>
           {[a.institution, a.last4 && `•••• ${a.last4}`].filter(Boolean).join(" · ") || ACCOUNT_TYPE_LABELS[a.type]}
         </Typography>
       </Box>
       <Box textAlign="right">
         <Typography
-          fontFamily={FONT_MONO}
           fontWeight={600}
-          fontSize={14.5}
-          color={isCard && owed > 0 ? COLORS.negative : COLORS.ink}
-          sx={{ fontVariantNumeric: "tabular-nums" }}
+          fontSize={14}
+          color={a.balance < 0 && !isCard ? COLORS.negative : COLORS.ink}
         >
-          {isCard ? formatINR(owed) : formatINR(a.balance)}
+          <AnimatedNumber value={isCard ? owed : a.balance} format={formatINR} />
         </Typography>
         {isCard && (
           <Typography fontSize={12} color={COLORS.muted}>
@@ -206,20 +207,41 @@ function AccountRow({
   );
 }
 
+const mastheadSx = { display: "flex", flexDirection: { xs: "column", md: "row" }, gap: { xs: 3, md: 6 }, alignItems: { md: "flex-end" } } as const;
+const groupsSx = { display: "grid", gap: 3, gridTemplateColumns: { xs: "1fr", lg: "1fr 1fr" }, alignItems: "start" } as const;
+
+function PageSkeleton() {
+  return (
+    <>
+      <Panel sx={{ mb: 3 }}>
+        <Box sx={mastheadSx}>
+          <SkeletonStat hero />
+          <Box sx={statStripSx}>
+            <SkeletonStat />
+            <SkeletonStat />
+            <SkeletonStat />
+          </Box>
+        </Box>
+      </Panel>
+      <Box sx={groupsSx}>
+        {[3, 2].map((rows) => (
+          <Panel key={rows}>
+            <Skeleton variant="rounded" width={140} height={16} sx={{ mb: 2.5 }} />
+            <SkeletonRows rows={rows} />
+          </Panel>
+        ))}
+      </Box>
+    </>
+  );
+}
+
 export default function Accounts() {
   const navigate = useNavigate();
   const toast = useToast();
-  const accounts = useApi(listAccounts, []);
-  const holdings = useApi(listHoldings, []);
+  const page = combine({ accounts: useApi(listAccounts, []), holdings: useApi(listHoldings, []) });
   const editor = useDialog<Account>();
   const remover = useDialog<Account>();
-
-  const all = accounts.data ?? [];
-  const liquid = all.filter((a) => a.type !== "credit_card").reduce((n, a) => n + a.balance, 0);
-  const dues = all.filter((a) => a.type === "credit_card").reduce((n, a) => n + Math.min(0, a.balance), 0);
-  const investments = (holdings.data ?? []).reduce((n, h) => n + h.units * h.current_price, 0);
-  const netWorth = liquid + investments + dues;
-  const groups = GROUPS.map((g) => ({ ...g, items: all.filter((a) => a.type === g.type) })).filter((g) => g.items.length > 0);
+  const landed = useLanded();
 
   return (
     <>
@@ -233,122 +255,91 @@ export default function Accounts() {
         }
       />
 
-      {(accounts.error || holdings.error) && (
-        <Box mb={3}>
-          <ErrorNotice
-            message={(accounts.error ?? holdings.error)!}
-            onRetry={() => {
-              accounts.reload();
-              holdings.reload();
-            }}
-          />
-        </Box>
-      )}
+      <Load of={page} skeleton={<PageSkeleton />}>
+        {({ accounts, holdings }) => {
+          if (accounts.length === 0) {
+            return (
+              <Panel>
+                <EmptyState
+                  icon={<AccountBalanceOutlinedIcon />}
+                  title="No accounts yet"
+                  body="Add your bank accounts, cards, wallets and cash so every transaction has a home and your balances add up."
+                  action={
+                    <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => editor.show(null)}>
+                      Add account
+                    </Button>
+                  }
+                />
+              </Panel>
+            );
+          }
 
-      {!accounts.data && accounts.loading && (
-        <>
-          <Reveal index={0}>
-            <Panel sx={{ mb: 3 }}>
-              <Stack direction={{ xs: "column", md: "row" }} gap={{ xs: 3, md: 6 }} alignItems={{ md: "flex-end" }}>
-                <SkeletonStat hero />
-                <Stack direction="row" sx={statStripSx}>
-                  <SkeletonStat />
-                  <SkeletonStat />
-                  <SkeletonStat />
-                </Stack>
-              </Stack>
-            </Panel>
-          </Reveal>
-          <Box sx={{ display: "grid", gap: 3, gridTemplateColumns: { xs: "1fr", lg: "1fr 1fr" }, alignItems: "start" }}>
-            {[1, 2].map((i) => (
-              <Reveal key={i} index={i}>
-                <Panel>
-                  <Skeleton variant="rounded" width={140} height={18} sx={{ mb: 2.5 }} />
-                  <SkeletonRows rows={3 - i + 1} />
-                </Panel>
-              </Reveal>
-            ))}
-          </Box>
-        </>
-      )}
+          const cash = accounts.filter((a) => a.type !== "credit_card").reduce((n, a) => n + a.balance, 0);
+          const dues = accounts.filter((a) => a.type === "credit_card").reduce((n, a) => n + Math.max(0, -a.balance), 0);
+          const invested = holdings.reduce((n, h) => n + h.units * h.current_price, 0);
+          const groups = GROUPS.map((g) => ({ ...g, items: accounts.filter((a) => a.type === g.type) })).filter((g) => g.items.length > 0);
 
-      {accounts.data && all.length === 0 && (
-        <Reveal>
-          <Panel>
-            <EmptyState
-              icon={<AccountBalanceOutlinedIcon />}
-              title="No accounts yet"
-              body="Add your bank accounts, cards, wallets and cash so every transaction has a home and your balances add up."
-              action={
-                <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => editor.show(null)}>
-                  Add account
-                </Button>
-              }
-            />
-          </Panel>
-        </Reveal>
-      )}
+          return (
+            <>
+              <Panel sx={{ mb: 3 }}>
+                <Box sx={mastheadSx}>
+                  <Stat size="hero" label="Net worth" value={cash + invested - dues} format={formatRupees} caption="Accounts and investments, minus card dues." />
+                  <Box sx={statStripSx}>
+                    <Stat label="Cash and bank" value={cash} format={formatRupees} />
+                    <Stat label="Investments" value={invested} format={formatRupees} />
+                    <Stat label="Card dues" value={dues} format={formatRupees} />
+                  </Box>
+                </Box>
+              </Panel>
 
-      {all.length > 0 && (
-        <Box sx={refetchSx(accounts.loading)}>
-          <Reveal index={0}>
-            <Panel sx={{ mb: 3 }}>
-              <Stack direction={{ xs: "column", md: "row" }} gap={{ xs: 3, md: 6 }} alignItems={{ md: "flex-end" }}>
-                <Stat size="hero" label="Net worth" value={netWorth} format={formatRupees} caption="Accounts and investments, minus card dues." />
-                <Stack direction="row" sx={statStripSx}>
-                  <Stat label="Cash & bank" value={liquid} format={formatRupees} />
-                  <Stat label="Investments" value={holdings.data ? investments : "—"} format={formatRupees} />
-                  <Stat label="Card dues" value={-dues} format={formatRupees} valueColor={dues < 0 ? COLORS.negative : COLORS.ink} />
-                </Stack>
-              </Stack>
-            </Panel>
-          </Reveal>
-
-          <Box sx={{ display: "grid", gap: 3, gridTemplateColumns: { xs: "1fr", lg: "1fr 1fr" }, alignItems: "start" }}>
-            {groups.map((group, i) => {
-              const total = group.items.reduce((n, a) => n + a.balance, 0);
-              const isCard = group.type === "credit_card";
-              return (
-                <Reveal key={group.type} index={i + 1}>
-                  <Panel
-                    title={group.title}
-                    action={
-                      <Typography fontFamily={FONT_MONO} fontSize={13.5} fontWeight={600} color={COLORS.muted} sx={{ fontVariantNumeric: "tabular-nums" }}>
-                        {isCard ? `${formatINR(Math.max(0, -total))} due` : formatINR(total)}
-                      </Typography>
-                    }
-                  >
-                    <Box sx={listSx}>
-                      <TransitionGroup component={null}>
-                        {group.items.map((a) => (
-                          <Collapse key={a.id}>
-                            <AccountRow
-                              account={a}
-                              icon={group.icon}
-                              onViewTransactions={() => navigate(`/transactions?account_id=${a.id}&period=all`)}
-                              onImport={() => navigate(`/import?account_id=${a.id}`)}
-                              onEdit={() => editor.show(a)}
-                              onDelete={() => remover.show(a)}
-                            />
-                          </Collapse>
-                        ))}
-                      </TransitionGroup>
-                    </Box>
-                  </Panel>
-                </Reveal>
-              );
-            })}
-          </Box>
-        </Box>
-      )}
+              <Box sx={groupsSx}>
+                {groups.map((group) => {
+                  const total = group.items.reduce((n, a) => n + a.balance, 0);
+                  const isCard = group.type === "credit_card";
+                  return (
+                    <Panel
+                      key={group.type}
+                      title={group.title}
+                      action={
+                        <Typography fontSize={14} fontWeight={600} color={COLORS.muted}>
+                          <AnimatedNumber value={isCard ? Math.max(0, -total) : total} format={formatINR} />
+                          {isCard && " due"}
+                        </Typography>
+                      }
+                    >
+                      <Box sx={listSx}>
+                        <TransitionGroup component={null}>
+                          {group.items.map((a) => (
+                            <Collapse key={a.id}>
+                              <AccountRow
+                                account={a}
+                                className={landed.classFor(a.id)}
+                                icon={group.icon}
+                                onViewTransactions={() => navigate(`/transactions?account_id=${a.id}&period=all`)}
+                                onImport={() => navigate(`/import?account_id=${a.id}`)}
+                                onEdit={() => editor.show(a)}
+                                onDelete={() => remover.show(a)}
+                              />
+                            </Collapse>
+                          ))}
+                        </TransitionGroup>
+                      </Box>
+                    </Panel>
+                  );
+                })}
+              </Box>
+            </>
+          );
+        }}
+      </Load>
 
       <AccountDialog
         key={editor.key}
         open={editor.open}
         account={editor.value}
         onClose={editor.close}
-        onSaved={(action) => {
-          accounts.reload();
+        onSaved={(saved, action) => {
+          landed.mark(saved.id);
           toast(action === "created" ? "Account added" : "Account updated");
         }}
       />
@@ -358,7 +349,6 @@ export default function Accounts() {
         message={remover.value && `${remover.value.name} will be removed. Its transactions stay, they just won't be linked to an account any more.`}
         onConfirm={async () => {
           await deleteAccount(remover.value!.id);
-          accounts.reload();
           toast("Account deleted");
         }}
         onClose={remover.close}

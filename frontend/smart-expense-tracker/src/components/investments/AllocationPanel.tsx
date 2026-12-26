@@ -5,8 +5,8 @@ import CategoryDot from "../CategoryDot";
 import { SegmentBar } from "../insights/bars";
 import { byAssetClass, type HoldingRow } from "./figures";
 import type { AllocationTarget } from "../../api/types";
-import { formatINR } from "../../lib/format";
-import { COLORS, FONT_MONO } from "../../theme";
+import { formatRupees } from "../../lib/format";
+import { COLORS } from "../../theme";
 
 const DRIFT_LIMIT = 5; // points either way before drift is worth calling out
 
@@ -22,7 +22,7 @@ const cols = {
   columnGap: 2,
   gridTemplateColumns: { xs: "minmax(0, 1fr) 44px 92px 64px", sm: "minmax(0, 1fr) 56px 56px 110px 80px" },
   "& .target": { display: { xs: "none", sm: "block" } },
-  "& .r": { textAlign: "right", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" },
+  "& .r": { textAlign: "right", whiteSpace: "nowrap" },
 };
 
 // Actual mix by asset class against the user's target, with the drift per class.
@@ -32,10 +32,10 @@ export default function AllocationPanel({
   onEditTarget,
 }: {
   rows: HoldingRow[];
-  target: AllocationTarget | undefined;
+  target: AllocationTarget;
   onEditTarget: () => void;
 }) {
-  const classes = byAssetClass(rows).filter((c) => c.value > 0 || (target?.[c.type] ?? 0) > 0);
+  const classes = byAssetClass(rows).filter((c) => c.value > 0 || target[c.type] > 0);
 
   return (
     <Panel
@@ -59,26 +59,24 @@ export default function AllocationPanel({
         <Typography fontSize={12} color={COLORS.muted}>
           Target
         </Typography>
-        {target && (
-          <Box sx={{ opacity: 0.5 }}>
-            <SegmentBar
-              height={6}
-              segments={classes.map((c) => ({ key: c.type, share: target[c.type], color: c.color, label: `${c.label} target: ${target[c.type]}%` }))}
-              label={`Target: ${classes.map((c) => `${c.label} ${target[c.type]}%`).join(", ")}`}
-            />
-          </Box>
-        )}
+        <Box sx={{ opacity: 0.5 }}>
+          <SegmentBar
+            height={6}
+            segments={classes.map((c) => ({ key: c.type, share: target[c.type], color: c.color, label: `${c.label} target: ${target[c.type]}%` }))}
+            label={`Target: ${classes.map((c) => `${c.label} ${target[c.type]}%`).join(", ")}`}
+          />
+        </Box>
       </Box>
 
       <Box sx={{ ...cols, pb: 1, borderBottom: `1px solid ${COLORS.border}` }}>
         {["Asset class", "Now", "Target", "Value", "Drift"].map((h, i) => (
-          <Typography key={h} fontSize={12.5} color={COLORS.muted} className={[i > 0 ? "r" : "", h === "Target" ? "target" : ""].join(" ")}>
+          <Typography key={h} fontSize={13} color={COLORS.muted} className={[i > 0 ? "r" : "", h === "Target" ? "target" : ""].join(" ")}>
             {h}
           </Typography>
         ))}
       </Box>
       {classes.map((c) => {
-        const goal = target?.[c.type] ?? 0;
+        const goal = target[c.type];
         const drift = c.pct - goal;
         const off = Math.abs(drift) > DRIFT_LIMIT;
         return (
@@ -89,17 +87,17 @@ export default function AllocationPanel({
                 {c.label}
               </Typography>
             </Stack>
-            <Typography className="r" fontFamily={FONT_MONO} fontSize={13.5} fontWeight={600} color={COLORS.ink}>
+            <Typography className="r" fontSize={14} fontWeight={600} color={COLORS.ink}>
               {Math.round(c.pct)}%
             </Typography>
-            <Typography className="r target" fontFamily={FONT_MONO} fontSize={13.5} color={COLORS.muted}>
-              {target ? `${goal}%` : "—"}
+            <Typography className="r target" fontSize={14} color={COLORS.muted}>
+              {goal}%
             </Typography>
-            <Typography className="r" fontFamily={FONT_MONO} fontSize={13.5} color={COLORS.ink}>
-              {formatINR(Math.round(c.value))}
+            <Typography className="r" fontSize={14} color={COLORS.ink}>
+              {formatRupees(c.value)}
             </Typography>
             <Typography className="r" fontSize={13} fontWeight={off ? 600 : 400} color={off ? COLORS.warning : COLORS.muted}>
-              {target ? driftText(drift) : "—"}
+              {driftText(drift)}
             </Typography>
           </Box>
         );

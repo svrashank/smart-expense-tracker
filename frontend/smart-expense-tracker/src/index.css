@@ -1,12 +1,14 @@
+@import './fonts.css';
+
 :root {
-  font-family: 'Inter', system-ui, Avenir, Helvetica, Arial, sans-serif;
+  font-family: 'IBM Plex Sans Variable', system-ui, sans-serif;
   line-height: 1.5;
   font-weight: 400;
 
   /* Tokens come from theme.ts (colorSchemeStyles). The fallbacks cover the moment
      before the app's JS has run; they mirror bg/ink in theme.ts. */
-  color: var(--cs-ink, #2b2620);
-  background-color: var(--cs-bg, #faf7f2);
+  color: var(--cs-ink, #182033);
+  background-color: var(--cs-bg, #f2f4f1);
 
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -22,18 +24,35 @@
 
 :root[data-color-scheme="dark"] {
   color-scheme: dark;
-  color: var(--cs-ink, #eee8de);
-  background-color: var(--cs-bg, #1a1816);
+  color: var(--cs-ink, #e7eaf0);
+  background-color: var(--cs-bg, #11151c);
 }
 
 a {
-  font-weight: 500;
+  font-weight: 600;
   color: var(--cs-accent);
-  text-decoration: inherit;
+  text-decoration: none;
 }
-/* Toward ink: darker in light mode, lighter in dark mode. */
 a:hover {
-  color: color-mix(in srgb, var(--cs-accent) 75%, var(--cs-ink));
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Keyboard focus, everywhere. MUI's buttons and fields draw their own (theme.ts), and
+   rows that touch an edge pull the ring inside themselves. */
+:focus-visible {
+  outline: 2px solid var(--cs-accent);
+  outline-offset: 2px;
+}
+a:focus-visible {
+  border-radius: 2px;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
 }
 
 body {
@@ -46,37 +65,44 @@ body {
   min-height: 100vh;
 }
 
-/* ---------- Motion (tokens in src/lib/motion.ts, spec in docs/DESIGN.md §2) ---------- */
-/* Durations here mirror DURATION: fast 160, base 240. Easing mirrors EASE.standard. */
-@keyframes cs-rise {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: none; }
-}
+/* ---------- Motion ----------
+   The rule: things move only when the user's place or their money changes.
+   Durations and the curve mirror DURATION and EASE in src/lib/motion.ts.
+   Spec: docs/DESIGN.md §2. */
 @keyframes cs-fade {
   from { opacity: 0; }
   to { opacity: 1; }
 }
-/* Dialog paper settles 8px into place while MUI's Fade brings the backdrop in. */
+/* A month, year or tab arrives from the side the user is heading to. */
+@keyframes cs-from-right {
+  from { opacity: 0; transform: translateX(16px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes cs-from-left {
+  from { opacity: 0; transform: translateX(-16px); }
+  to { opacity: 1; transform: none; }
+}
+/* Dialogs and toasts settle 8px into place while MUI's Fade brings them in. */
 @keyframes cs-lift {
-  from { transform: translateY(8px) scale(0.985); }
+  from { transform: translateY(8px); }
   to { transform: none; }
 }
-/* Login error: one short, small nudge. */
-@keyframes cs-nudge {
-  0%, 100% { transform: none; }
-  25% { transform: translateX(-4px); }
-  75% { transform: translateX(4px); }
+/* A row that was just added or changed: tinted for a second, then back to paper. */
+@keyframes cs-landed {
+  0%, 65% { background-color: var(--cs-accent-soft); box-shadow: -8px 0 0 var(--cs-accent-soft), 8px 0 0 var(--cs-accent-soft); }
+  100% { background-color: transparent; box-shadow: -8px 0 0 transparent, 8px 0 0 transparent; }
 }
-.cs-reveal { animation: cs-rise 240ms cubic-bezier(0.2, 0, 0, 1) both; }
-.cs-page { animation: cs-rise 160ms cubic-bezier(0.2, 0, 0, 1) both; }
-/* Content that replaces a skeleton or an empty state fades in instead of popping. */
-.cs-fade { animation: cs-fade 160ms cubic-bezier(0.2, 0, 0, 1) both; }
-/* Suspense fallbacks: only show up if loading takes longer than a blink. */
-.cs-fade-late { animation: cs-fade 160ms cubic-bezier(0.2, 0, 0, 1) 120ms both; }
-.cs-nudge { animation: cs-nudge 240ms cubic-bezier(0.2, 0, 0, 1); }
+.cs-fade { animation: cs-fade 220ms cubic-bezier(0.2, 0, 0, 1) both; }
+/* Loading placeholders only appear if the wait is longer than a blink. */
+.cs-fade-late { animation: cs-fade 220ms cubic-bezier(0.2, 0, 0, 1) 150ms both; }
+.cs-from-right { animation: cs-from-right 220ms cubic-bezier(0.2, 0, 0, 1) both; }
+.cs-from-left { animation: cs-from-left 220ms cubic-bezier(0.2, 0, 0, 1) both; }
+.cs-lift { animation: cs-lift 220ms cubic-bezier(0.2, 0, 0, 1) both; }
+.cs-landed { animation: cs-landed 1400ms cubic-bezier(0.2, 0, 0, 1) both; }
 
+/* Less motion: anything that would travel fades instead, briefly. */
 @media (prefers-reduced-motion: reduce) {
-  .cs-reveal, .cs-page, .cs-fade, .cs-fade-late { animation: cs-fade 100ms linear both; animation-delay: 0ms !important; }
-  .cs-nudge, .MuiDialog-paper, .MuiSkeleton-root { animation: none !important; }
+  .cs-fade, .cs-fade-late, .cs-from-right, .cs-from-left { animation: cs-fade 120ms linear both; }
+  .cs-lift, .MuiDialog-paper, .MuiSkeleton-root { animation: none !important; }
   *, *::before, *::after { transition-duration: 1ms !important; scroll-behavior: auto !important; }
 }

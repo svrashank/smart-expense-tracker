@@ -1,62 +1,74 @@
+import { Fade } from "@mui/material";
 import { createTheme } from "@mui/material/styles";
-import { DURATION, EASE } from "./lib/motion";
+import { DURATION, EASE, GRACE } from "./lib/motion";
 
 // ---------------- Colour tokens (light + dark) ----------------
 // Each scheme has its own values. Components never see them directly: COLORS,
 // CATEGORY_PALETTE and OTHER_COLOR hold `var(--cs-…)` references, so the whole
 // app switches when MUI sets <html data-color-scheme="dark">. The variables
 // themselves are declared once, by `colorSchemeStyles` below (applied in main.tsx).
-// Every pair was contrast-checked (text 4.5:1, marks 3:1); see docs/DESIGN.md §1.
+//
+// Every colour has one job (docs/DESIGN.md §1):
+//   accent    you can act on this, or you are here (links, selection, focus)
+//   positive  money coming in, a gain, a check that passed
+//   negative  trouble: over budget, a loss, an error. Not ordinary spending
+//   warning   worth a look
+//   ink       everything else, ordinary spending included
+// theme.test.ts checks every pair the UI uses (4.5:1 for text, 3:1 for marks).
 
 const LIGHT = {
-  bg: "#FAF7F2",
+  bg: "#F2F4F1", // ledger paper
   surface: "#FFFFFF",
-  border: "#E7E0D4",
-  fillSubtle: "#F1ECE5", // quiet areas like the forecast range (= border at 60% on white)
-  ink: "#2B2620",
-  muted: "#787064", // nudged from #7A7266 so it clears 4.5:1 on bg too
-  faint: "#B3AA9C",
-  accent: "#3F6C51",
-  accentSoft: "#EBF0EC",
-  negative: "#A6432D",
-  negativeSoft: "#F6E9E5",
-  warning: "#B7791F",
-  warningSoft: "#F7EEDD",
-  shadow: "#2B2620", // used through tint(), e.g. tint(COLORS.shadow, 0.12)
+  border: "#DDE1DC",
+  fillSubtle: "#EAEDEA", // quiet areas: skeletons, meter tracks, the forecast range
+  ink: "#182033", // blue-black
+  muted: "#5A6475",
+  faint: "#9FA8B5",
+  accent: "#2B409F",
+  accentSoft: "#E9ECF8",
+  positive: "#1D7A4E",
+  positiveSoft: "#E6F2EB",
+  negative: "#B3392D",
+  negativeSoft: "#F9EAE8",
+  warning: "#8F5C0C",
+  warningSoft: "#F8EFDC",
+  shadow: "#182033", // used through tint(), e.g. tint(COLORS.shadow, 0.12)
 };
 
 type ColorToken = keyof typeof LIGHT;
 
-// Warm charcoal, not inverted: the same hues, stepped for a dark surface.
+// Ink-dark, not inverted: the same hues, stepped for a dark surface.
 const DARK: Record<ColorToken, string> = {
-  bg: "#1A1816",
-  surface: "#24211D",
-  border: "#3A352E",
-  fillSubtle: "#3D3830",
-  ink: "#EEE8DE",
-  muted: "#A9A093",
-  faint: "#7C7468",
-  accent: "#7DB892",
-  accentSoft: "#21302A",
-  negative: "#EC8B74",
-  negativeSoft: "#3B2520",
-  warning: "#E2AC52",
-  warningSoft: "#382C18",
+  bg: "#11151C",
+  surface: "#191E27",
+  border: "#2B323F",
+  fillSubtle: "#242B37",
+  ink: "#E7EAF0",
+  muted: "#9BA5B6",
+  faint: "#667085",
+  accent: "#9DB0FF",
+  accentSoft: "#232B49",
+  positive: "#74C69A",
+  positiveSoft: "#18302A",
+  negative: "#F0907F",
+  negativeSoft: "#3A2226",
+  warning: "#E2B15A",
+  warningSoft: "#35291A",
   shadow: "#000000",
 };
 
 // Categorical hues for expense categories and asset types, assigned in this
 // fixed order and never cycled. Both columns were validated with the dataviz
 // palette validator (lightness band, chroma, colour-blind and normal-vision
-// separation, contrast on the card surface): light on #FFFFFF, dark on #24211D.
+// separation, contrast on the card surface): light on #FFFFFF, dark on #191E27.
 // Dark is the same hue per slot, lighter, keeping the slots' relative lightness.
 // Re-run the validator before changing or reordering any of these.
 const CATEGORIES_LIGHT = ["#2F72B8", "#B87A0C", "#0F8C7E", "#5B52C8", "#A3488A", "#6E9020", "#D6507E", "#9A6A2A"];
 const CATEGORIES_DARK = ["#3287DE", "#CB810F", "#059F8A", "#5F5FE4", "#C14E9A", "#7E9D11", "#F15D91", "#B07205"];
 
 // Anything past the 8th slot folds into this neutral instead of a new hue.
-const OTHER_LIGHT = "#A39A8C";
-const OTHER_DARK = "#8A8275";
+const OTHER_LIGHT = "#949CA8";
+const OTHER_DARK = "#7F8898";
 
 const varName = (token: string) => `--cs-${token.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
 
@@ -97,19 +109,31 @@ const muiPalette = (t: Record<ColorToken, string>) => ({
   secondary: { main: t.ink, contrastText: t.bg },
   error: { main: t.negative },
   warning: { main: t.warning },
-  success: { main: t.accent },
+  success: { main: t.positive },
   text: { primary: t.ink, secondary: t.muted },
   divider: t.border,
   background: { default: t.bg, paper: t.surface },
 });
 
-export const FONT_SERIF = "'Fraunces', Georgia, serif";
-export const FONT_SANS = "'Inter', system-ui, sans-serif";
-export const FONT_MONO = "'IBM Plex Mono', ui-monospace, monospace";
+// One family for words and money (loaded in fonts.css). All its digits have the
+// same width, so amounts line up in columns and don't wobble while they change.
+const FONT = "'IBM Plex Sans Variable', system-ui, sans-serif";
+
+// The only text sizes in the app. design.test.ts fails on any other.
+//   12 captions and axes · 13 labels · 14 body · 16 panel titles
+//   20 figures in a panel, dialog titles · 28 page titles · 44 the one hero number
+export const TYPE_SCALE = [12, 13, 14, 16, 20, 28, 44] as const;
+
+// And the only icon sizes:
+//   14 beside small text · 16 beside body text · 18 row actions
+//   20 the sidebar and status marks · 24 the one big mark on an empty or done page
+export const ICON_SCALE = [14, 16, 18, 20, 24] as const;
 
 // The user's choice (system / light / dark) is stored under MODE_STORAGE_KEY by
 // MUI's ThemeProvider. index.html reads the same key before the first paint.
 export const MODE_STORAGE_KEY = "cs-mode";
+
+const focusRing = { outline: `2px solid ${COLORS.accent}`, outlineOffset: 2 };
 
 export const muiTheme = createTheme({
   cssVariables: { colorSchemeSelector: "data-color-scheme" },
@@ -118,33 +142,38 @@ export const muiTheme = createTheme({
     dark: { palette: muiPalette(DARK) },
   },
   typography: {
-    fontFamily: FONT_SANS,
+    fontFamily: FONT,
     button: { textTransform: "none", fontWeight: 600 },
   },
   shape: { borderRadius: 4 },
-  // Same durations and curve as src/lib/motion.ts, so MUI's Collapse, Fade,
-  // dialogs and menus move like everything else.
+  // MUI's own animations (Collapse, Fade, tabs, switches) at the app's three
+  // speeds and one curve, so they move like everything else.
   transitions: {
     duration: {
-      shortest: DURATION.instant,
-      shorter: DURATION.fast,
-      short: 200,
-      standard: DURATION.base,
-      complex: 320,
-      enteringScreen: DURATION.base,
-      leavingScreen: DURATION.fast,
+      shortest: DURATION.quick,
+      shorter: DURATION.quick,
+      short: DURATION.move,
+      standard: DURATION.move,
+      complex: DURATION.move,
+      enteringScreen: DURATION.move,
+      leavingScreen: DURATION.quick,
     },
-    easing: {
-      easeOut: EASE.standard,
-      easeInOut: "cubic-bezier(0.4, 0, 0.2, 1)",
-      easeIn: EASE.exit,
-      sharp: "cubic-bezier(0.4, 0, 0.6, 1)",
-    },
+    easing: { easeOut: EASE, easeInOut: EASE, easeIn: EASE, sharp: EASE },
   },
   components: {
+    // No Material ripple: a press changes colour, like hover. Without the ripple MUI
+    // draws no keyboard focus either, so the ring is set here for every button.
+    MuiButtonBase: {
+      defaultProps: { disableRipple: true },
+      styleOverrides: { root: { "&.Mui-focusVisible": focusRing } },
+    },
     MuiSkeleton: {
-      defaultProps: { animation: "pulse" },
-      styleOverrides: { root: { backgroundColor: tint(COLORS.border, 0.6) }, rounded: { borderRadius: 4 } },
+      // Still, and late: a quick load never flashes grey boxes.
+      defaultProps: { animation: false },
+      styleOverrides: {
+        root: { backgroundColor: COLORS.fillSubtle, animation: `cs-fade ${DURATION.move}ms ${EASE} ${GRACE}ms both` },
+        rounded: { borderRadius: 4 },
+      },
     },
     MuiButton: {
       defaultProps: { disableElevation: true },
@@ -153,12 +182,12 @@ export const muiTheme = createTheme({
         containedPrimary: {
           background: COLORS.ink,
           color: COLORS.bg,
-          "&:hover": { background: COLORS.accent },
+          "&:hover": { background: `color-mix(in srgb, ${COLORS.ink} 84%, ${COLORS.bg})` },
         },
         outlined: {
           borderColor: COLORS.border,
           color: COLORS.ink,
-          "&:hover": { borderColor: COLORS.ink, background: "transparent" },
+          "&:hover": { borderColor: COLORS.faint, background: "transparent" },
         },
         text: { color: COLORS.accent },
       },
@@ -173,59 +202,67 @@ export const muiTheme = createTheme({
         paper: {
           borderRadius: 6,
           border: `1px solid ${COLORS.border}`,
-          boxShadow: `0 12px 40px ${tint(COLORS.shadow, 0.12)}`,
-          animation: `cs-lift ${DURATION.base}ms ${EASE.standard} both`,
+          boxShadow: `0 12px 40px ${tint(COLORS.shadow, 0.14)}`,
+          animation: `cs-lift ${DURATION.move}ms ${EASE} both`,
         },
         paperFullScreen: { borderRadius: 0, border: "none", animation: "none" },
       },
     },
     MuiTableRow: {
       styleOverrides: {
-        // Clickable rows get the paper tint on hover (DESIGN.md §2, rule 5).
+        // Clickable rows get the paper tint on hover (DESIGN.md §2).
         root: {
-          transition: `background-color ${DURATION.instant}ms ${EASE.standard}`,
+          transition: `background-color ${DURATION.quick}ms ${EASE}`,
           "&.MuiTableRow-hover:hover": { backgroundColor: COLORS.bg },
         },
       },
     },
     MuiDialogTitle: {
-      styleOverrides: { root: { fontFamily: FONT_SERIF, fontWeight: 500, fontSize: 20, paddingBottom: 4 } },
+      styleOverrides: { root: { fontWeight: 600, fontSize: 20, paddingBottom: 4 } },
     },
+    // Menus and tooltips fade. MUI's default grows them out of a corner.
     MuiMenu: {
+      defaultProps: { slots: { transition: Fade }, transitionDuration: { enter: DURATION.move, exit: DURATION.quick } },
       styleOverrides: {
-        paper: { border: `1px solid ${COLORS.border}`, boxShadow: `0 6px 20px ${tint(COLORS.shadow, 0.08)}` },
+        paper: { border: `1px solid ${COLORS.border}`, boxShadow: `0 6px 20px ${tint(COLORS.shadow, 0.1)}` },
       },
     },
+    // The same paper tint on hover as every other row; the chosen one is accent.
     MuiMenuItem: {
-      styleOverrides: { root: { fontSize: 14 } },
+      styleOverrides: {
+        root: {
+          fontSize: 14,
+          "&:hover, &.Mui-focusVisible": { backgroundColor: COLORS.bg },
+          "&.Mui-selected, &.Mui-selected:hover, &.Mui-selected.Mui-focusVisible": { backgroundColor: COLORS.accentSoft },
+          "&.Mui-focusVisible": { outlineOffset: -2 },
+        },
+      },
     },
     MuiOutlinedInput: {
       styleOverrides: {
         root: {
           background: COLORS.surface,
-          "& .MuiOutlinedInput-notchedOutline": { borderColor: COLORS.border },
+          // fontSize: the outline leaves a gap for the label, measured from this size.
+          "& .MuiOutlinedInput-notchedOutline": { borderColor: COLORS.border, fontSize: 16 },
           "&:hover .MuiOutlinedInput-notchedOutline": { borderColor: COLORS.faint },
+          // A field you can't edit is quieter than one you can, but still readable.
+          "&.Mui-disabled": { background: COLORS.bg },
+          "&.Mui-disabled .MuiOutlinedInput-notchedOutline": { borderColor: COLORS.border },
+          "& .MuiInputBase-input.Mui-disabled": { WebkitTextFillColor: COLORS.muted },
         },
+        // Small fields (filters) match the buttons and segments beside them: 14px, 36px
+        // tall. Phones keep 16px, because iOS zooms in on anything smaller.
+        sizeSmall: { fontSize: 14, "@media (pointer: coarse)": { fontSize: 16 } },
+        inputSizeSmall: { paddingTop: 8, paddingBottom: 8 },
       },
     },
     MuiInputLabel: {
-      styleOverrides: { root: { color: COLORS.muted } },
+      styleOverrides: { root: { color: COLORS.muted, "&.Mui-disabled": { color: COLORS.muted } } },
     },
-    MuiToggleButton: {
-      styleOverrides: {
-        root: {
-          textTransform: "none",
-          fontWeight: 600,
-          fontSize: 13,
-          color: COLORS.muted,
-          borderColor: COLORS.border,
-          padding: "6px 14px",
-          "&.Mui-selected": { background: COLORS.ink, color: COLORS.bg },
-          "&.Mui-selected:hover": { background: COLORS.ink },
-        },
-      },
+    MuiFormHelperText: {
+      styleOverrides: { root: { "&.Mui-disabled": { color: COLORS.muted } } },
     },
-    // In-page tabs (DESIGN.md §1): compact, with MUI's indicator sliding between them.
+    // In-page tabs: compact, with MUI's indicator as the sliding marker.
     MuiTab: {
       styleOverrides: {
         root: {
@@ -236,7 +273,7 @@ export const muiTheme = createTheme({
           minHeight: 0,
           padding: "10px 4px",
           marginRight: 24,
-          transition: `color ${DURATION.instant}ms ${EASE.standard}`,
+          transition: `color ${DURATION.quick}ms ${EASE}`,
         },
       },
     },
@@ -244,8 +281,9 @@ export const muiTheme = createTheme({
       styleOverrides: { root: { minHeight: 0 }, indicator: { height: 2 } },
     },
     MuiTooltip: {
+      defaultProps: { slots: { transition: Fade } },
       styleOverrides: {
-        tooltip: { background: COLORS.ink, fontSize: 12, fontWeight: 500, padding: "6px 10px" },
+        tooltip: { background: COLORS.ink, color: COLORS.bg, fontSize: 12, fontWeight: 500, padding: "6px 10px" },
       },
     },
     MuiChip: {

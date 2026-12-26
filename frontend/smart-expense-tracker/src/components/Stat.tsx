@@ -2,7 +2,7 @@ import { type ReactNode } from "react";
 import { Box, Stack, Typography } from "@mui/material";
 import ArrowUpwardRoundedIcon from "@mui/icons-material/ArrowUpwardRounded";
 import ArrowDownwardRoundedIcon from "@mui/icons-material/ArrowDownwardRounded";
-import { COLORS, FONT_SANS } from "../theme";
+import { COLORS } from "../theme";
 import { formatPct } from "../lib/format";
 import AnimatedNumber from "./motion/AnimatedNumber";
 
@@ -12,16 +12,16 @@ export function Delta({ value, goodWhen = "up", period }: { value: number | null
   if (value === null) return null;
   const up = value >= 0;
   const good = up === (goodWhen === "up");
-  const color = value === 0 ? COLORS.muted : good ? COLORS.accent : COLORS.negative;
+  const color = value === 0 ? COLORS.muted : good ? COLORS.positive : COLORS.negative;
   const Icon = up ? ArrowUpwardRoundedIcon : ArrowDownwardRoundedIcon;
   return (
     <Stack direction="row" alignItems="center" gap={0.25} sx={{ color }} title={period ? `vs ${period}` : undefined}>
-      <Icon sx={{ fontSize: 13 }} />
-      <Typography fontSize={12.5} fontWeight={600}>
+      <Icon sx={{ fontSize: 14 }} />
+      <Typography fontSize={13} fontWeight={600}>
         {formatPct(Math.abs(value))}
       </Typography>
       {period && (
-        <Typography fontSize={12.5} color={COLORS.muted} ml={0.5}>
+        <Typography fontSize={13} color={COLORS.muted} ml={0.5}>
           vs {period}
         </Typography>
       )}
@@ -29,9 +29,10 @@ export function Delta({ value, goodWhen = "up", period }: { value: number | null
   );
 }
 
-// A labelled headline number. `value` renders as given. Pass a number plus
-// `format` to have it count up on first show and tween when it changes:
+// A labelled headline number. Pass a number plus `format` and it rolls to its new
+// value when it changes:
 //   <Stat label="Spent" value={total} format={formatRupees} />
+// `hero` is the one figure a page adds up to, so it gets the ledger's double rule.
 export default function Stat({
   label,
   value,
@@ -55,21 +56,21 @@ export default function Stat({
       <Typography fontSize={13} fontWeight={500} color={COLORS.muted}>
         {label}
       </Typography>
-      <Stack direction="row" alignItems="baseline" gap={1.25} mt={0.5} flexWrap="wrap">
+      <Stack direction={{ xs: "column", sm: "row" }} alignItems={{ xs: "flex-start", sm: "baseline" }} columnGap={1.5} rowGap={0.5} mt={0.5} flexWrap="wrap">
         <Typography
-          fontFamily={FONT_SANS}
+          component="div"
           fontWeight={600}
-          fontSize={hero ? { xs: 36, md: 48 } : 21}
-          lineHeight={1.1}
+          fontSize={hero ? 44 : 20}
+          lineHeight={hero ? 1.15 : 1.2}
           color={valueColor}
-          sx={{ letterSpacing: hero ? "-0.02em" : "-0.01em", fontVariantNumeric: "tabular-nums" }}
+          sx={{ letterSpacing: hero ? "-0.02em" : "-0.01em", ...(hero && { borderBottom: `4px double ${COLORS.ink}`, pb: 0.5, pr: 0.5 }) }}
         >
           {format && typeof value === "number" ? <AnimatedNumber value={value} format={format} /> : value}
         </Typography>
         {delta}
       </Stack>
       {caption && (
-        <Typography fontSize={12.5} color={COLORS.muted} mt={0.75}>
+        <Typography component="div" fontSize={13} color={COLORS.muted} mt={hero ? 1.25 : 0.5}>
           {caption}
         </Typography>
       )}

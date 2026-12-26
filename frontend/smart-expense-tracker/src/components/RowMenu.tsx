@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { IconButton, ListItemIcon, Menu, MenuItem } from "@mui/material";
 import MoreHorizRoundedIcon from "@mui/icons-material/MoreHorizRounded";
 import { COLORS } from "../theme";
-import { DURATION, transition } from "../lib/motion";
+import { transition } from "../lib/motion";
 
 export interface RowMenuItem {
   label: string;
@@ -24,7 +24,7 @@ export default function RowMenu({ items, label = "More actions" }: { items: RowM
         }}
         sx={{
           color: COLORS.muted,
-          transition: transition("color, background-color", DURATION.instant),
+          transition: transition("color, background-color"),
           "&:hover": { color: COLORS.ink, background: COLORS.bg },
         }}
       >

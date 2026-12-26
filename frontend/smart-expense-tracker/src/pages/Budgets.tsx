@@ -3,7 +3,6 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { Box, Button, Collapse, MenuItem, Skeleton, Stack, TextField, Tooltip, Typography } from "@mui/material";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import DonutLargeOutlinedIcon from "@mui/icons-material/DonutLargeOutlined";
-import CheckCircleOutlineRoundedIcon from "@mui/icons-material/CheckCircleOutlineRounded";
 import WarningAmberRoundedIcon from "@mui/icons-material/WarningAmberRounded";
 import ErrorOutlineRoundedIcon from "@mui/icons-material/ErrorOutlineRounded";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
@@ -13,6 +12,7 @@ import TipsAndUpdatesOutlinedIcon from "@mui/icons-material/TipsAndUpdatesOutlin
 import TrendingUpRoundedIcon from "@mui/icons-material/TrendingUpRounded";
 import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
+import Load from "../components/Load";
 import Stat from "../components/Stat";
 import Meter from "../components/Meter";
 import MonthSwitcher from "../components/MonthSwitcher";
@@ -26,40 +26,53 @@ import SuggestBudgetsDialog from "../components/advice/SuggestBudgetsDialog";
 import { isPastMonth } from "../components/advice/ForecastFormat";
 import { ErrorNotice } from "../components/LoadState";
 import { SkeletonBars, SkeletonRows, SkeletonStat } from "../components/Skeletons";
-import { Reveal, TransitionGroup } from "../components/motion";
-import { refetchSx, statStripSx } from "../components/styles";
+import { AnimatedNumber, Sheet, TransitionGroup } from "../components/motion";
+import { statStripSx } from "../components/styles";
 import { createBudget, deleteBudget, getForecast, getSpendByCategory, listBudgets, listCategories, updateBudget } from "../api";
 import { ApiError, errorMessage } from "../api/errors";
-import type { Budget, Category } from "../api/types";
-import { useApi } from "../hooks/useApi";
+import type { Budget, Category, CategorySpend } from "../api/types";
+import { combine, useApi } from "../hooks/useApi";
 import { useDialog } from "../hooks/useDialog";
+import { useLanded } from "../hooks/useLanded";
 import { useToast } from "../context/toast";
 import { categoryColors } from "../lib/categories";
 import { formatINR, formatMonth, formatRupees, toDateKey } from "../lib/format";
+import { refreshData } from "../lib/queryClient";
 import { parseAmount } from "../lib/validation";
 import { DURATION, transition } from "../lib/motion";
-import { COLORS, FONT_MONO } from "../theme";
+import { COLORS } from "../theme";
 
 type Status = "ok" | "near" | "over";
 
+// Colour is for budgets that need a look. One that's on track stays in ink.
 const STATUS = {
-  ok: { label: "On track", color: COLORS.accent, track: COLORS.accentSoft, icon: CheckCircleOutlineRoundedIcon },
-  near: { label: "Near limit", color: COLORS.warning, track: COLORS.warningSoft, icon: WarningAmberRoundedIcon },
-  over: { label: "Over budget", color: COLORS.negative, track: COLORS.negativeSoft, icon: ErrorOutlineRoundedIcon },
+  ok: { label: "On track", text: COLORS.muted, bar: COLORS.ink, icon: null },
+  near: { label: "Near limit", text: COLORS.warning, bar: COLORS.warning, icon: WarningAmberRoundedIcon },
+  over: { label: "Over budget", text: COLORS.negative, bar: COLORS.negative, icon: ErrorOutlineRoundedIcon },
 } as const;
 
 const statusOf = (spent: number, limit: number): Status => (spent > limit ? "over" : spent >= limit * 0.8 ? "near" : "ok");
+
+const mastheadSx = { display: "flex", flexDirection: { xs: "column", md: "row" }, gap: { xs: 3, md: 6 }, alignItems: { md: "flex-end" } } as const;
+const columnsSx = { display: "grid", gap: 3, gridTemplateColumns: { xs: "1fr", lg: "2fr 1fr" }, alignItems: "start" } as const;
 
 const rowSx = { borderBottom: `1px solid ${COLORS.border}` };
 // Rows sit in Collapse wrappers (for add/remove), so "last row" is the last wrapper.
 const listSx = { "& > .MuiCollapse-root:last-child .budget-row": { borderBottom: "none" } };
 
+// Everything on the page that belongs to one month, loaded together, so two months
+// can never be on screen at once.
+async function loadMonth(month: number, year: number) {
+  const [budgets, spending] = await Promise.all([listBudgets(month, year), getSpendByCategory(month, year)]);
+  return { budgets, spending };
+}
+
 function StatusLabel({ status }: { status: Status }) {
-  const { label, color, icon: Icon } = STATUS[status];
+  const { label, text, icon: Icon } = STATUS[status];
   return (
-    <Stack direction="row" alignItems="center" gap={0.5} sx={{ color }}>
-      <Icon sx={{ fontSize: 15 }} />
-      <Typography fontSize={12.5} fontWeight={600}>
+    <Stack direction="row" alignItems="center" gap={0.5} sx={{ color: text }}>
+      {Icon && <Icon sx={{ fontSize: 16 }} />}
+      <Typography fontSize={13} fontWeight={Icon ? 600 : 400}>
         {label}
       </Typography>
     </Stack>
@@ -87,7 +100,7 @@ function BudgetDialog({
   budgetedIds: Set<number>;
   spend: Map<number, number>;
   onClose: () => void;
-  onSaved: (action: "created" | "updated") => void;
+  onSaved: (saved: Budget, action: "created" | "updated") => void;
 }) {
   const [categoryId, setCategoryId] = useState<number | "">(budget?.category_id ?? presetCategoryId ?? "");
   const [amount, setAmount] = useState(budget ? String(budget.amount) : "");
@@ -98,9 +111,8 @@ function BudgetDialog({
   async function submit() {
     if (!categoryId) throw new ApiError("Pick a category.", 422);
     const value = parseAmount(amount, "a monthly limit");
-    if (budget) await updateBudget(budget.id, value);
-    else await createBudget({ category_id: categoryId, month, year, amount: value });
-    onSaved(budget ? "updated" : "created");
+    if (budget) onSaved(await updateBudget(budget.id, value), "updated");
+    else onSaved(await createBudget({ category_id: categoryId, month, year, amount: value }), "created");
   }
 
   return (
@@ -146,6 +158,7 @@ function BudgetDialog({
 
 function BudgetRow({
   budget: b,
+  className = "",
   category,
   color,
   pace,
@@ -155,6 +168,7 @@ function BudgetRow({
   onDelete,
 }: {
   budget: Budget;
+  className?: string;
   category?: Category;
   color?: string;
   pace: number | null;
@@ -169,16 +183,16 @@ function BudgetRow({
   // where an even pace would put you today. Never both on one bar.
   const tick =
     projected !== null
-      ? { at: Math.min(projected / b.amount, 1), label: `Likely ${formatINR(Math.round(projected))} by month end`, opacity: 1 }
+      ? { at: Math.min(projected / b.amount, 1), label: `Likely ${formatRupees(projected)} by month end` }
       : pace !== null
-        ? { at: pace, label: "Even pace for today", opacity: 0.55 }
+        ? { at: pace, label: "Even pace for today" }
         : null;
   const onPaceOver = projected !== null && projected > b.amount;
   return (
-    <Box className="budget-row" sx={{ py: 2, ...rowSx }}>
+    <Box className={`budget-row ${className}`} sx={{ py: 2, ...rowSx }}>
       <Stack direction="row" alignItems="center" gap={1.5} mb={1.25}>
         <CategoryDot color={color} size={8} />
-        <Typography fontWeight={600} fontSize={14.5} color={COLORS.ink} flex={1} noWrap>
+        <Typography fontWeight={600} fontSize={14} color={COLORS.ink} flex={1} noWrap>
           {category?.name ?? "Unknown category"}
         </Typography>
         <StatusLabel status={status} />
@@ -192,7 +206,7 @@ function BudgetRow({
         />
       </Stack>
       <Box position="relative">
-        <Meter value={b.spent / b.amount} color={STATUS[status].color} track={STATUS[status].track} label={`${category?.name} budget used`} />
+        <Meter value={b.spent / b.amount} color={STATUS[status].bar} label={`${category?.name} budget used`} />
         {tick && (
           <Tooltip title={tick.label}>
             <Box
@@ -205,9 +219,8 @@ function BudgetRow({
                 width: 2,
                 ml: "-1px",
                 background: COLORS.ink,
-                borderRadius: 1,
-                opacity: tick.opacity,
-                transition: transition("left", DURATION.slow),
+                boxShadow: `0 0 0 1.5px ${COLORS.surface}`, // stands clear of the bar it crosses
+                transition: transition("left", DURATION.settle),
               }}
             />
           </Tooltip>
@@ -215,26 +228,144 @@ function BudgetRow({
       </Box>
       <Stack direction="row" justifyContent="space-between" mt={1} gap={2}>
         <Typography fontSize={13} color={COLORS.muted}>
-          <Box component="span" fontFamily={FONT_MONO} fontWeight={600} color={COLORS.ink}>
-            {formatINR(b.spent)}
+          <Box component="span" fontWeight={600} color={COLORS.ink}>
+            <AnimatedNumber value={b.spent} format={formatRupees} />
           </Box>{" "}
-          of {formatINR(b.amount)}
+          of <AnimatedNumber value={b.amount} format={formatRupees} />
         </Typography>
         <Typography fontSize={13} color={remaining < 0 ? COLORS.negative : COLORS.muted} fontWeight={remaining < 0 ? 600 : 400}>
-          {remaining >= 0 ? `${formatINR(remaining)} left` : `${formatINR(-remaining)} over`}
+          <AnimatedNumber value={Math.abs(remaining)} format={formatRupees} /> {remaining >= 0 ? "left" : "over"}
         </Typography>
       </Stack>
       {onPaceOver && (
         <Stack direction="row" alignItems="center" gap={0.5} mt={0.5} sx={{ color: remaining < 0 ? COLORS.negative : COLORS.warning }}>
-          <TrendingUpRoundedIcon sx={{ fontSize: 15 }} />
-          <Typography fontSize={12.5} fontWeight={600} sx={{ fontVariantNumeric: "tabular-nums" }}>
-            On pace for {formatINR(Math.round(projected))} by month end
+          <TrendingUpRoundedIcon sx={{ fontSize: 16 }} />
+          <Typography fontSize={13} fontWeight={600}>
+            On pace for {formatRupees(projected)} by month end
           </Typography>
         </Stack>
       )}
     </Box>
   );
 }
+
+// ---------------- The month's totals ----------------
+
+function MonthTotals({ budgets, unbudgeted, month, year }: { budgets: Budget[]; unbudgeted: CategorySpend[]; month: number; year: number }) {
+  const today = new Date();
+  const limit = budgets.reduce((n, b) => n + b.amount, 0);
+  const spent = budgets.reduce((n, b) => n + b.spent, 0);
+  const left = limit - spent;
+  const isCurrent = month === today.getMonth() + 1 && year === today.getFullYear();
+  const daysLeft = new Date(year, month, 0).getDate() - today.getDate() + 1;
+  return (
+    <Panel sx={{ mb: 3 }}>
+      <Box sx={mastheadSx}>
+        <Box flex={1} minWidth={0}>
+          <Stat
+            size="hero"
+            label={left >= 0 ? "Left to spend" : "Over budget by"}
+            value={Math.abs(left)}
+            format={formatRupees}
+            valueColor={left >= 0 ? COLORS.ink : COLORS.negative}
+            caption={isCurrent && left > 0 ? `About ${formatRupees(Math.floor(left / daysLeft))} a day for the next ${daysLeft} day${daysLeft === 1 ? "" : "s"}.` : undefined}
+          />
+          <Box mt={2.5} maxWidth={520}>
+            <Meter value={limit ? spent / limit : 0} color={STATUS[statusOf(spent, limit)].bar} height={8} label="Total budget used" />
+          </Box>
+        </Box>
+        <Box sx={statStripSx}>
+          <Stat label="Budgeted" value={limit} format={formatRupees} />
+          <Stat label="Spent" value={spent} format={formatRupees} />
+          <Stat label="Not budgeted" value={unbudgeted.reduce((n, r) => n + r.amount, 0)} format={formatRupees} />
+        </Box>
+      </Box>
+    </Panel>
+  );
+}
+
+function PageSkeleton() {
+  return (
+    <>
+      <Panel sx={{ mb: 3 }}>
+        <Box sx={mastheadSx}>
+          <Box flex={1} minWidth={0}>
+            <SkeletonStat hero />
+            <Skeleton variant="rounded" height={8} sx={{ mt: 2.5, maxWidth: 520 }} />
+          </Box>
+          <Box sx={statStripSx}>
+            <SkeletonStat />
+            <SkeletonStat />
+            <SkeletonStat />
+          </Box>
+        </Box>
+      </Panel>
+      <Box sx={columnsSx}>
+        <Panel title="By category">
+          <SkeletonBars rows={5} />
+        </Panel>
+        <Panel title="Not budgeted" subtitle="Spending in categories without a limit.">
+          <SkeletonRows rows={3} />
+        </Panel>
+      </Box>
+    </>
+  );
+}
+
+// A month without budgets: start fresh, take our suggestions, or repeat last month.
+function NoBudgets({ month, year, onAdd, onSuggest }: { month: number; year: number; onAdd: () => void; onSuggest: () => void }) {
+  const toast = useToast();
+  const [error, setError] = useState<string | null>(null);
+  const [copying, setCopying] = useState(false);
+
+  async function copyPreviousMonth() {
+    setCopying(true);
+    const prev = new Date(year, month - 2, 1);
+    const prevName = formatMonth(prev.getMonth() + 1, prev.getFullYear());
+    try {
+      const previous = await listBudgets(prev.getMonth() + 1, prev.getFullYear());
+      if (previous.length === 0) {
+        setError(`There were no budgets in ${prevName} either.`);
+        return;
+      }
+      for (const b of previous) await createBudget({ category_id: b.category_id, amount: b.amount, month, year });
+      toast(`Copied ${previous.length} budget${previous.length === 1 ? "" : "s"} from ${prevName}`);
+    } catch {
+      setError("Couldn't copy last month's budgets. Please try again.");
+    } finally {
+      refreshData(); // even if it stopped halfway, show the ones that were copied
+      setCopying(false);
+    }
+  }
+
+  return (
+    <Panel>
+      <EmptyState
+        icon={<DonutLargeOutlinedIcon />}
+        title={`No budgets for ${formatMonth(month, year)}`}
+        body="Pick the categories you want to keep an eye on and give each a monthly limit."
+        action={
+          <Stack direction="row" gap={1.5} justifyContent="center" flexWrap="wrap">
+            <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={onAdd}>
+              Add budget
+            </Button>
+            <Button variant="outlined" startIcon={<TipsAndUpdatesOutlinedIcon />} onClick={onSuggest}>
+              Suggest budgets
+            </Button>
+            <Button variant="outlined" onClick={copyPreviousMonth} disabled={copying}>
+              {copying ? "Copying…" : "Copy last month's"}
+            </Button>
+          </Stack>
+        }
+      />
+      <Collapse in={error !== null}>
+        <ErrorNotice message={error ?? ""} />
+      </Collapse>
+    </Panel>
+  );
+}
+
+// ---------------- Page ----------------
 
 export default function Budgets() {
   const navigate = useNavigate();
@@ -247,79 +378,35 @@ export default function Budgets() {
     setParams(isCurrent ? {} : { month: `${y}-${String(m).padStart(2, "0")}` }, { replace: true });
   };
 
-  // Both lists carry the month they were fetched for. The lists are keyed on it, so
-  // switching months swaps them in one go, while an edit animates only the rows
-  // that came or went.
-  const monthKey = `${year}-${month}`;
-  const categories = useApi(listCategories, []);
-  const budgets = useApi(async () => ({ key: monthKey, items: await listBudgets(month, year) }), [monthKey]);
-  const spendRows = useApi(async () => ({ key: monthKey, items: await getSpendByCategory(month, year) }), [monthKey]);
+  const sheet = useApi(loadMonth, [month, year]);
+  const categoriesApi = useApi(listCategories, []);
   // The forecast exists for this month and later (a past month is a 422).
-  const showForecast = !isPastMonth(month, year);
-  const forecast = useApi(async () => (showForecast ? { key: monthKey, data: await getForecast(month, year) } : null), [monthKey]);
+  const forecast = useApi(getForecast, [month, year], { enabled: !isPastMonth(month, year) });
+  // The month on screen: still the old one until the new month is here.
+  const [shownMonth, shownYear] = sheet.shown;
 
   const editor = useDialog<{ budget: Budget | null; categoryId?: number }>();
   const suggester = useDialog<null>();
-  const [copyError, setCopyError] = useState<string | null>(null);
-  const [copying, setCopying] = useState(false);
+  const landed = useLanded();
 
-  const colors = useMemo(() => categoryColors(categories.data ?? []), [categories.data]);
-  const categoryById = useMemo(() => new Map((categories.data ?? []).map((c) => [c.id, c])), [categories.data]);
-  const spend = useMemo(() => new Map((spendRows.data?.items ?? []).map((r) => [r.category_id, r.amount])), [spendRows.data]);
-  const budgetedIds = useMemo(() => new Set((budgets.data?.items ?? []).map((b) => b.category_id)), [budgets.data]);
-  // Projected month-end spend per category, only when it's for the month on screen.
+  const categories = useMemo(() => categoriesApi.data ?? [], [categoriesApi.data]);
+  const colors = useMemo(() => categoryColors(categories), [categories]);
+  const categoryById = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
+
+  const budgets = useMemo(() => [...(sheet.data?.budgets ?? [])].sort((a, b) => b.spent / b.amount - a.spent / a.amount), [sheet.data]);
+  const budgetedIds = useMemo(() => new Set(budgets.map((b) => b.category_id)), [budgets]);
+  const spend = useMemo(() => new Map((sheet.data?.spending ?? []).map((r) => [r.category_id, r.amount])), [sheet.data]);
+  const unbudgeted = (sheet.data?.spending ?? []).filter((r) => !budgetedIds.has(r.category_id));
+
+  // Projected month-end spend per category, once the forecast is for the month on screen.
+  const [forecastMonth, forecastYear] = forecast.shown;
   const projectedBy = useMemo(
-    () =>
-      forecast.data && forecast.data.key === monthKey
-        ? new Map(forecast.data.data.by_category.map((c) => [c.category_id, c.projected]))
-        : null,
-    [forecast.data, monthKey]
+    () => (forecast.data && forecastMonth === shownMonth && forecastYear === shownYear ? new Map(forecast.data.by_category.map((c) => [c.category_id, c.projected])) : null),
+    [forecast.data, forecastMonth, forecastYear, shownMonth, shownYear]
   );
-
-  const rows = useMemo(
-    () => [...(budgets.data?.items ?? [])].sort((a, b) => b.spent / b.amount - a.spent / a.amount),
-    [budgets.data]
-  );
-  const unbudgeted = (spendRows.data?.items ?? []).filter((r) => !budgetedIds.has(r.category_id));
-
-  const totalLimit = rows.reduce((n, b) => n + b.amount, 0);
-  const totalSpent = rows.reduce((n, b) => n + b.spent, 0);
-  const totalUnbudgeted = unbudgeted.reduce((n, r) => n + r.amount, 0);
-  const left = totalLimit - totalSpent;
-  const totalStatus = STATUS[statusOf(totalSpent, totalLimit)];
-
   // Where an even pace would put you today; only meaningful for the current month.
-  const isCurrentMonth = month === today.getMonth() + 1 && year === today.getFullYear();
-  const daysInMonth = new Date(year, month, 0).getDate();
-  const pace = isCurrentMonth ? today.getDate() / daysInMonth : null;
-  const daysLeft = daysInMonth - today.getDate() + 1;
-
-  const reload = () => {
-    budgets.reload();
-    spendRows.reload();
-    forecast.reload();
-  };
-
-  async function copyPreviousMonth() {
-    setCopyError(null);
-    setCopying(true);
-    const prev = new Date(year, month - 2, 1);
-    const prevName = formatMonth(prev.getMonth() + 1, prev.getFullYear());
-    try {
-      const previous = await listBudgets(prev.getMonth() + 1, prev.getFullYear());
-      if (previous.length === 0) {
-        setCopyError(`There were no budgets in ${prevName} either.`);
-        return;
-      }
-      for (const b of previous) await createBudget({ category_id: b.category_id, amount: b.amount, month, year });
-      reload();
-      toast(`Copied ${previous.length} budget${previous.length === 1 ? "" : "s"} from ${prevName}`);
-    } catch {
-      setCopyError("Couldn't copy last month's budgets. Please try again.");
-    } finally {
-      setCopying(false);
-    }
-  }
+  const isCurrentMonth = shownMonth === today.getMonth() + 1 && shownYear === today.getFullYear();
+  const pace = isCurrentMonth ? today.getDate() / new Date(shownYear, shownMonth, 0).getDate() : null;
 
   // Budgets hold nothing but a limit, so a delete can be undone by re-creating it.
   async function remove(b: Budget) {
@@ -330,14 +417,14 @@ export default function Budgets() {
       toast(errorMessage(e), { tone: "error" });
       return;
     }
-    reload();
+    refreshData();
     toast(`${name} budget deleted`, {
       action: {
         label: "Undo",
         onClick: async () => {
           try {
-            await createBudget({ category_id: b.category_id, month: b.month, year: b.year, amount: b.amount });
-            reload();
+            landed.mark((await createBudget({ category_id: b.category_id, month: b.month, year: b.year, amount: b.amount })).id);
+            refreshData();
             toast(`${name} budget restored`);
           } catch (e) {
             toast(errorMessage(e), { tone: "error" });
@@ -347,11 +434,9 @@ export default function Budgets() {
     });
   }
 
-  const monthRange = `date_from=${toDateKey(new Date(year, month - 1, 1))}&date_to=${toDateKey(new Date(year, month, 0))}`;
-  const loading = budgets.loading || spendRows.loading;
-  const ready = Boolean(budgets.data && spendRows.data);
-  const error = budgets.error ?? spendRows.error;
-  const empty = budgets.data && rows.length === 0;
+  const add = () => editor.show({ budget: null });
+  const suggest = () => suggester.show();
+  const monthRange = `date_from=${toDateKey(new Date(shownYear, shownMonth - 1, 1))}&date_to=${toDateKey(new Date(shownYear, shownMonth, 0))}`;
 
   return (
     <>
@@ -361,162 +446,66 @@ export default function Budgets() {
         actions={
           <>
             <MonthSwitcher month={month} year={year} onChange={setMonth} />
-            <Button variant="outlined" startIcon={<TipsAndUpdatesOutlinedIcon />} onClick={() => suggester.show()}>
+            <Button variant="outlined" startIcon={<TipsAndUpdatesOutlinedIcon />} onClick={suggest}>
               Suggest budgets
             </Button>
-            <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => editor.show({ budget: null })}>
+            <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={add}>
               Add budget
             </Button>
           </>
         }
       />
 
-      {error && (
-        <Box mb={3}>
-          <ErrorNotice message={error} onRetry={reload} />
-        </Box>
-      )}
+      <Sheet at={shownYear * 12 + shownMonth}>
+        <Load of={combine({ sheet, categories: categoriesApi })} skeleton={<PageSkeleton />}>
+          {() =>
+            budgets.length === 0 ? (
+              <NoBudgets month={shownMonth} year={shownYear} onAdd={add} onSuggest={suggest} />
+            ) : (
+              <>
+                <MonthTotals budgets={budgets} unbudgeted={unbudgeted} month={shownMonth} year={shownYear} />
 
-      {empty && (
-        <Reveal>
-          <Panel sx={{ mb: 3 }}>
-            <EmptyState
-              icon={<DonutLargeOutlinedIcon />}
-              title={`No budgets for ${formatMonth(month, year)}`}
-              body="Pick the categories you want to keep an eye on and give each a monthly limit."
-              action={
-                <Stack direction="row" gap={1.5} justifyContent="center" flexWrap="wrap">
-                  <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => editor.show({ budget: null })}>
-                    Add budget
-                  </Button>
-                  <Button variant="outlined" startIcon={<TipsAndUpdatesOutlinedIcon />} onClick={() => suggester.show()}>
-                    Suggest budgets
-                  </Button>
-                  <Button variant="outlined" onClick={copyPreviousMonth} disabled={copying}>
-                    {copying ? "Copying…" : "Copy last month's"}
-                  </Button>
-                </Stack>
-              }
-            />
-            <Collapse in={Boolean(copyError)}>
-              <ErrorNotice message={copyError ?? ""} />
-            </Collapse>
-          </Panel>
-        </Reveal>
-      )}
-
-      {!empty && (ready || loading) && (
-        <>
-          {/* ---------- Month summary ---------- */}
-          <Reveal index={0}>
-            <Panel sx={{ mb: 3 }}>
-              {ready ? (
-                <Stack direction={{ xs: "column", md: "row" }} gap={{ xs: 3, md: 6 }} alignItems={{ md: "flex-end" }} sx={refetchSx(loading)}>
-                  <Box flex={1} minWidth={0}>
-                    <Stat
-                      size="hero"
-                      label={left >= 0 ? "Left to spend" : "Over budget by"}
-                      value={Math.abs(left)}
-                      format={formatRupees}
-                      valueColor={left >= 0 ? COLORS.ink : COLORS.negative}
-                      caption={
-                        isCurrentMonth && left > 0
-                          ? `About ${formatINR(Math.floor(left / daysLeft))} a day for the next ${daysLeft} day${daysLeft === 1 ? "" : "s"}.`
-                          : undefined
-                      }
-                    />
-                    <Box mt={2.5} maxWidth={520}>
-                      <Meter
-                        value={totalLimit ? totalSpent / totalLimit : 0}
-                        color={totalStatus.color}
-                        track={totalStatus.track}
-                        height={8}
-                        label="Total budget used"
-                      />
-                    </Box>
+                {!isPastMonth(shownMonth, shownYear) && (
+                  <Box mb={3}>
+                    <ForecastPanel month={shownMonth} year={shownYear} variant="budgets" />
                   </Box>
-                  <Stack direction="row" sx={statStripSx}>
-                    <Stat label="Budgeted" value={totalLimit} format={formatRupees} />
-                    <Stat label="Spent" value={totalSpent} format={formatRupees} />
-                    <Stat label="Not budgeted" value={totalUnbudgeted} format={formatRupees} />
-                  </Stack>
-                </Stack>
-              ) : (
-                <Stack direction={{ xs: "column", md: "row" }} gap={{ xs: 3, md: 6 }} alignItems={{ md: "flex-end" }}>
-                  <Box flex={1} minWidth={0}>
-                    <SkeletonStat hero />
-                    <Skeleton variant="rounded" height={8} sx={{ mt: 2.5, maxWidth: 520 }} />
-                  </Box>
-                  <Stack direction="row" sx={statStripSx}>
-                    <SkeletonStat />
-                    <SkeletonStat />
-                    <SkeletonStat />
-                  </Stack>
-                </Stack>
-              )}
-            </Panel>
-          </Reveal>
-
-          {/* ---------- Month-end forecast (this month and later) ---------- */}
-          {showForecast && (
-            <Reveal index={1} sx={{ mb: 3 }}>
-              <ForecastPanel
-                month={month}
-                year={year}
-                variant="budgets"
-                categories={categories.data}
-                forecast={{ data: forecast.data?.data, loading: forecast.loading, error: forecast.error, reload: forecast.reload }}
-              />
-            </Reveal>
-          )}
-
-          <Box sx={{ display: "grid", gap: 3, gridTemplateColumns: { xs: "1fr", lg: "2fr 1fr" }, alignItems: "start" }}>
-            {/* ---------- Per-category budgets ---------- */}
-            <Reveal index={2}>
-              <Panel
-                title="By category"
-                subtitle={
-                  projectedBy
-                    ? "The tick on each bar is where you're likely to end the month."
-                    : pace !== null
-                      ? "The tick on each bar is where an even pace would put you today."
-                      : undefined
-                }
-              >
-                {ready ? (
-                  <Box key={budgets.data!.key} className="cs-fade" sx={{ ...listSx, ...refetchSx(loading) }}>
-                    <TransitionGroup component={null}>
-                      {rows.map((b) => (
-                        <Collapse key={b.id}>
-                          <BudgetRow
-                            budget={b}
-                            category={categoryById.get(b.category_id)}
-                            color={colors.get(b.category_id)}
-                            pace={pace}
-                            projected={projectedBy?.get(b.category_id) ?? null}
-                            onEdit={() => editor.show({ budget: b })}
-                            onViewTransactions={() => navigate(`/transactions?category_id=${b.category_id}&${monthRange}`)}
-                            onDelete={() => remove(b)}
-                          />
-                        </Collapse>
-                      ))}
-                    </TransitionGroup>
-                  </Box>
-                ) : (
-                  <SkeletonBars rows={5} />
                 )}
-              </Panel>
-            </Reveal>
 
-            {/* ---------- Spending with no budget ---------- */}
-            <Reveal index={3}>
-              <Panel title="Not budgeted" subtitle="Spending in categories without a limit.">
-                {!ready ? (
-                  <SkeletonRows rows={3} />
-                ) : (
-                  <Box key={spendRows.data!.key} className="cs-fade" sx={refetchSx(loading)}>
-                    <Collapse in={unbudgeted.length === 0} unmountOnExit>
-                      <Typography fontSize={13.5} color={COLORS.muted} py={1}>
+                <Box sx={columnsSx}>
+                  <Panel
+                    title="By category"
+                    subtitle={
+                      projectedBy
+                        ? "The tick on each bar is where you're likely to end the month."
+                        : pace !== null
+                          ? "The tick on each bar is where an even pace would put you today."
+                          : undefined
+                    }
+                  >
+                    <Box sx={listSx}>
+                      <TransitionGroup component={null}>
+                        {budgets.map((b) => (
+                          <Collapse key={b.id}>
+                            <BudgetRow
+                              budget={b}
+                              className={landed.classFor(b.id)}
+                              category={categoryById.get(b.category_id)}
+                              color={colors.get(b.category_id)}
+                              pace={pace}
+                              projected={projectedBy?.get(b.category_id) ?? null}
+                              onEdit={() => editor.show({ budget: b })}
+                              onViewTransactions={() => navigate(`/transactions?category_id=${b.category_id}&${monthRange}`)}
+                              onDelete={() => remove(b)}
+                            />
+                          </Collapse>
+                        ))}
+                      </TransitionGroup>
+                    </Box>
+                  </Panel>
+
+                  <Panel title="Not budgeted" subtitle="Spending in categories without a limit.">
+                    <Collapse in={unbudgeted.length === 0}>
+                      <Typography fontSize={14} color={COLORS.muted} py={1}>
                         Every category you spent in has a budget.
                       </Typography>
                     </Collapse>
@@ -529,8 +518,8 @@ export default function Budgets() {
                               <Typography fontSize={14} color={COLORS.ink} flex={1} noWrap>
                                 {categoryById.get(r.category_id)?.name ?? "Unknown"}
                               </Typography>
-                              <Typography fontFamily={FONT_MONO} fontSize={13.5} fontWeight={600} color={COLORS.ink}>
-                                {formatINR(r.amount)}
+                              <Typography fontSize={14} fontWeight={600} color={COLORS.ink}>
+                                {formatRupees(r.amount)}
                               </Typography>
                               <Button size="small" onClick={() => editor.show({ budget: null, categoryId: r.category_id })}>
                                 Set limit
@@ -540,41 +529,32 @@ export default function Budgets() {
                         ))}
                       </TransitionGroup>
                     </Box>
-                  </Box>
-                )}
-              </Panel>
-            </Reveal>
-          </Box>
-        </>
-      )}
+                  </Panel>
+                </Box>
+              </>
+            )
+          }
+        </Load>
+      </Sheet>
 
       <BudgetDialog
         key={editor.key}
         open={editor.open}
         budget={editor.value?.budget ?? null}
         presetCategoryId={editor.value?.categoryId}
-        month={month}
-        year={year}
-        categories={categories.data ?? []}
+        month={shownMonth}
+        year={shownYear}
+        categories={categories}
         budgetedIds={budgetedIds}
         spend={spend}
         onClose={editor.close}
-        onSaved={(action) => {
-          reload();
+        onSaved={(saved, action) => {
+          landed.mark(saved.id);
           toast(action === "created" ? "Budget added" : "Budget updated");
         }}
       />
 
-      <SuggestBudgetsDialog
-        key={`suggest-${suggester.key}`}
-        open={suggester.open}
-        month={month}
-        year={year}
-        categories={categories.data ?? []}
-        budgets={budgets.data?.key === monthKey ? budgets.data.items : []}
-        onClose={suggester.close}
-        onSaved={reload}
-      />
+      <SuggestBudgetsDialog key={`suggest-${suggester.key}`} open={suggester.open} month={shownMonth} year={shownYear} categories={categories} budgets={budgets} onClose={suggester.close} />
     </>
   );
 }

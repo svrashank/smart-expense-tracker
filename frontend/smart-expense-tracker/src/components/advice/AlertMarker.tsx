@@ -11,7 +11,7 @@ export default function AlertMarker({ alert }: { alert: TransactionAlert }) {
       enterTouchDelay={0}
       title={
         <Box py={0.25}>
-          <Typography fontSize={12.5} fontWeight={600} lineHeight={1.4}>
+          <Typography fontSize={13} fontWeight={600} lineHeight={1.4}>
             {alert.title}
           </Typography>
           <Typography fontSize={12} lineHeight={1.45} mt={0.25} sx={{ opacity: 0.85 }}>

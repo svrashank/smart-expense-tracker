@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link as RouterLink } from "react-router-dom";
 import { Box, Collapse, Skeleton, Stack, Typography } from "@mui/material";
 import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
 import { SegmentBar, TargetMeter } from "./bars";
@@ -7,9 +7,9 @@ import { SPLIT_COLORS, STATUS, checkValue, targetText } from "./checks";
 import type { HealthCheck, HealthCheckKey } from "../../api/types";
 import { DURATION, transition } from "../../lib/motion";
 import { toDateKey } from "../../lib/format";
-import { COLORS, FONT_MONO } from "../../theme";
+import { COLORS } from "../../theme";
 
-const goalColor = (pctOfPace: number) => (pctOfPace >= 100 ? COLORS.accent : pctOfPace >= 80 ? COLORS.warning : COLORS.negative);
+const goalColor = (pctOfPace: number) => (pctOfPace >= 100 ? COLORS.positive : pctOfPace >= 80 ? COLORS.warning : COLORS.negative);
 
 // The small graphic in each row. "Higher is better" checks use a meter scaled to
 // twice the target, so the target tick sits in the middle.
@@ -90,7 +90,7 @@ function Breakdown({ check }: { check: HealthCheck }) {
             <Box sx={{ width: 8, height: 8, borderRadius: "2px", background: SPLIT_COLORS[i] }} />
             <Typography fontSize={13} color={COLORS.ink}>
               {b.label}{" "}
-              <Box component="span" fontFamily={FONT_MONO} fontWeight={600}>
+              <Box component="span" fontWeight={600}>
                 {b.value}%
               </Box>
               <Box component="span" color={COLORS.muted}>
@@ -114,7 +114,7 @@ function Breakdown({ check }: { check: HealthCheck }) {
             </Typography>
             <Typography fontSize={13} color={COLORS.muted}>
               {g.value >= 100 ? "On pace" : g.value >= 80 ? "Close" : "Behind"}
-              <Box component="span" fontFamily={FONT_MONO} ml={1}>
+              <Box component="span" ml={1}>
                 {g.value}%
               </Box>
             </Typography>
@@ -130,7 +130,6 @@ function Breakdown({ check }: { check: HealthCheck }) {
 }
 
 function CheckRow({ check, open, onToggle, month, year }: { check: HealthCheck; open: boolean; onToggle: () => void; month: number; year: number }) {
-  const navigate = useNavigate();
   const status = STATUS[check.status];
   const visual = <Visual check={check} />;
   const hasVisual = check.status !== "unknown" && check.key !== "credit_cards";
@@ -153,7 +152,6 @@ function CheckRow({ check, open, onToggle, month, year }: { check: HealthCheck; 
           border: "none",
           borderRadius: "4px",
           background: "none",
-          fontFamily: "inherit",
           textAlign: "left",
           cursor: "pointer",
           display: "grid",
@@ -168,22 +166,22 @@ function CheckRow({ check, open, onToggle, month, year }: { check: HealthCheck; 
             xs: hasVisual ? `"label value chev" "meta meta meta" "visual visual visual"` : `"label value chev" "meta meta meta"`,
             md: `"label value target visual status chev"`,
           },
-          transition: transition("background-color", DURATION.instant),
+          transition: transition("background-color"),
           "&:hover": { background: COLORS.bg },
           "&:focus-visible": { outline: `2px solid ${COLORS.accent}`, outlineOffset: -2 },
         }}
       >
         <Stack direction="row" alignItems="center" gap={1.5} sx={{ gridArea: "label", minWidth: 0 }}>
           <Box sx={{ width: 8, height: 8, borderRadius: "50%", background: status.color, flexShrink: 0 }} />
-          <Typography fontSize={14.5} fontWeight={600} color={COLORS.ink} noWrap>
+          <Typography fontSize={14} fontWeight={600} color={COLORS.ink} noWrap>
             {check.label}
           </Typography>
         </Stack>
         <Typography
-          fontSize={14.5}
+          fontSize={14}
           fontWeight={600}
-          color={check.status === "unknown" ? COLORS.faint : COLORS.ink}
-          sx={{ gridArea: "value", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", textAlign: { xs: "right", md: "left" } }}
+          color={check.status === "unknown" ? COLORS.muted : COLORS.ink}
+          sx={{ gridArea: "value", whiteSpace: "nowrap", textAlign: { xs: "right", md: "left" } }}
         >
           {checkValue(check)}
         </Typography>
@@ -199,7 +197,7 @@ function CheckRow({ check, open, onToggle, month, year }: { check: HealthCheck; 
         >
           {status.label}
         </Typography>
-        <Typography fontSize={12.5} sx={{ gridArea: "meta", display: { xs: "block", md: "none" }, pl: 2.5 }}>
+        <Typography fontSize={13} sx={{ gridArea: "meta", display: { xs: "block", md: "none" }, pl: 2.5 }}>
           <Box component="span" fontWeight={600} color={check.status === "unknown" ? COLORS.muted : status.color}>
             {status.label}
           </Box>
@@ -214,42 +212,33 @@ function CheckRow({ check, open, onToggle, month, year }: { check: HealthCheck; 
             fontSize: 20,
             color: COLORS.muted,
             transform: open ? "rotate(180deg)" : "none",
-            transition: transition("transform", DURATION.base),
+            transition: transition("transform", DURATION.move),
           }}
         />
       </Box>
 
       <Collapse in={open} id={panelId}>
         <Box sx={{ pl: 2.5, pr: { md: 5 }, pb: 2.5, pt: 0.25 }}>
-          <Typography fontSize={14} color={COLORS.ink} lineHeight={1.55} maxWidth={760}>
+          <Typography fontSize={14} color={COLORS.ink} maxWidth={760}>
             {check.summary}
           </Typography>
           <Breakdown check={check} />
           <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" }, gap: { xs: 2, md: 4 }, mt: 2 }}>
             <Box>
               <Label>Why it matters</Label>
-              <Typography fontSize={13.5} color={COLORS.muted} lineHeight={1.55}>
+              <Typography fontSize={14} color={COLORS.muted}>
                 {check.why}
               </Typography>
             </Box>
             <Box>
               <Label>How we work it out</Label>
-              <Typography fontSize={13.5} color={COLORS.muted} lineHeight={1.55}>
+              <Typography fontSize={14} color={COLORS.muted}>
                 {check.how}
               </Typography>
             </Box>
           </Box>
-          <Typography
-            component="button"
-            type="button"
-            onClick={() => navigate(link.to)}
-            fontSize={13}
-            fontWeight={600}
-            color={COLORS.accent}
-            mt={2}
-            sx={{ display: "block", background: "none", border: "none", p: 0, cursor: "pointer", fontFamily: "inherit", "&:hover": { opacity: 0.75 } }}
-          >
-            {link.label} →
+          <Typography component={RouterLink} to={link.to} fontSize={13} fontWeight={600} sx={{ display: "inline-block", mt: 2 }}>
+            {link.label}
           </Typography>
         </Box>
       </Collapse>

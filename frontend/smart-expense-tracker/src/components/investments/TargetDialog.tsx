@@ -7,7 +7,7 @@ import { setAllocationTarget } from "../../api";
 import { ApiError } from "../../api/errors";
 import type { AllocationTarget, AssetClass } from "../../api/types";
 import { ASSET_CLASSES } from "../../lib/categories";
-import { COLORS, FONT_MONO } from "../../theme";
+import { COLORS } from "../../theme";
 
 // One whole-number % per asset class; the live total has to reach 100.
 export default function TargetDialog({
@@ -81,16 +81,16 @@ export default function TargetDialog({
           px: 1.5,
           py: 1,
           borderRadius: "4px",
-          background: complete ? COLORS.accentSoft : COLORS.warningSoft,
-          color: complete ? COLORS.accent : COLORS.warning,
+          background: complete ? COLORS.positiveSoft : COLORS.warningSoft,
+          color: complete ? COLORS.positive : COLORS.warning,
         }}
       >
-        <Typography fontSize={13.5} fontWeight={600} color="inherit">
+        <Typography fontSize={14} fontWeight={600} color="inherit">
           {complete ? "Adds up to 100%" : total < 100 ? `${100 - total}% left to place` : `${total - 100}% too much`}
         </Typography>
         <Stack direction="row" alignItems="center" gap={0.5}>
-          {complete && <CheckRoundedIcon sx={{ fontSize: 17 }} />}
-          <Typography fontFamily={FONT_MONO} fontSize={14} fontWeight={600} color="inherit" sx={{ fontVariantNumeric: "tabular-nums" }}>
+          {complete && <CheckRoundedIcon sx={{ fontSize: 16 }} />}
+          <Typography fontSize={14} fontWeight={600} color="inherit">
             {total}%
           </Typography>
         </Stack>

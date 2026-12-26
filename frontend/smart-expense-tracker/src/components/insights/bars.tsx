@@ -1,5 +1,6 @@
 import { Box, Tooltip } from "@mui/material";
 import Meter from "../Meter";
+import { useDrawIn } from "../../hooks/useDrawIn";
 import { useEntered } from "../../hooks/useEntered";
 import { DURATION, transition } from "../../lib/motion";
 import { COLORS } from "../../theme";
@@ -30,21 +31,19 @@ export function TargetTick({ at, label, overhang = 3 }: { at: number; label: str
 export function TargetMeter({
   value,
   color,
-  track,
   height = 6,
   ticks = [],
   label,
 }: {
   value: number;
   color?: string;
-  track?: string;
   height?: number;
   ticks?: { at: number; label: string }[];
   label?: string;
 }) {
   return (
     <Box position="relative">
-      <Meter value={value} color={color} track={track} height={height} label={label} />
+      <Meter value={value} color={color} height={height} label={label} />
       {ticks.map((t) => (
         <TargetTick key={t.label} at={t.at} label={t.label} />
       ))}
@@ -59,8 +58,9 @@ export interface Segment {
   label: string; // tooltip text
 }
 
-// A stacked bar (needs/wants/savings, asset allocation). It grows in from the left
-// on mount; after that each segment glides to its new width. Ticks mark targets.
+// A stacked bar (needs/wants/savings, asset allocation). It fills from the left the
+// first time its page is opened; after that each segment only moves to a new width.
+// Ticks mark targets.
 export function SegmentBar({
   segments,
   ticks = [],
@@ -72,12 +72,12 @@ export function SegmentBar({
   height?: number;
   label?: string;
 }) {
-  const entered = useEntered();
+  const entered = useEntered(useDrawIn());
   const shown = segments.filter((s) => s.share > 0);
   return (
     <Box position="relative" role="img" aria-label={label ?? shown.map((s) => s.label).join(", ")}>
-      <Box sx={{ height, borderRadius: "3px", background: COLORS.bg, overflow: "hidden" }}>
-        <Box sx={{ display: "flex", height: "100%", width: entered ? "100%" : 0, transition: transition("width", DURATION.slow) }}>
+      <Box sx={{ height, borderRadius: "3px", background: COLORS.fillSubtle, overflow: "hidden" }}>
+        <Box sx={{ display: "flex", height: "100%", width: entered ? "100%" : 0, transition: transition("width", DURATION.settle) }}>
           {shown.map((s, i) => (
             <Tooltip key={s.key} title={s.label}>
               <Box
@@ -85,9 +85,9 @@ export function SegmentBar({
                   width: `${s.share}%`,
                   flexShrink: 0,
                   background: s.color,
-                  // A hairline of the card colour between segments.
+                  // A gap of the card colour between segments.
                   borderRight: i < shown.length - 1 ? `2px solid ${COLORS.surface}` : "none",
-                  transition: transition("width", DURATION.slow),
+                  transition: transition("width", DURATION.settle),
                 }}
               />
             </Tooltip>

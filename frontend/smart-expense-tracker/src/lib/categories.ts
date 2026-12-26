@@ -2,15 +2,15 @@ import type { AccountType, AssetClass, AssetType, Category, NecessityLevel } fro
 import { CATEGORY_PALETTE, COLORS, OTHER_COLOR } from "../theme";
 
 // Expense categories take palette slots in id order, so a category keeps its
-// colour no matter which page or filter is showing it. Income categories share
-// the accent: they only ever appear as a dot beside a "+₹" amount.
+// colour no matter which page or filter is showing it. Income categories share the
+// colour of money coming in: they only ever appear as a dot beside a "+₹" amount.
 export function categoryColors(categories: Category[]) {
   const colors = new Map<number, string>();
   categories
     .filter((c) => c.type === "expense")
     .sort((a, b) => a.id - b.id)
     .forEach((c, i) => colors.set(c.id, CATEGORY_PALETTE[i] ?? OTHER_COLOR));
-  categories.filter((c) => c.type === "income").forEach((c) => colors.set(c.id, COLORS.accent));
+  categories.filter((c) => c.type === "income").forEach((c) => colors.set(c.id, COLORS.positive));
   return colors;
 }
 

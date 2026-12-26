@@ -87,6 +87,9 @@ export function reasonLabel(row: Pick<ImportRow, "category_source" | "confidence
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-IN")} ${n === 1 ? one : many}`;
 
+// ["2 duplicates", "1 transfer"] → "2 duplicates and 1 transfer"
+export const listOf = (parts: string[]) => (parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : (parts[0] ?? ""));
+
 // Imports read but not finished, newest first, for the hub's "waiting" list.
 export interface WaitingImport {
   key: string;

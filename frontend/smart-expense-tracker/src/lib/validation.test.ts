@@ -24,6 +24,13 @@ describe("parseAmount", () => {
     expect(() => parseAmount("10.005")).toThrow("Amounts can have at most 2 decimal places.");
   });
 
+  it("accepts every amount in paise, including ones floating point can't hold exactly", () => {
+    for (let paise = 1; paise <= 2000; paise++) {
+      const text = (paise / 100).toFixed(2);
+      expect(parseAmount(text)).toBe(Number(text));
+    }
+  });
+
   it("throws a 422 so the dialog treats it like a server validation error", () => {
     try {
       parseAmount("");

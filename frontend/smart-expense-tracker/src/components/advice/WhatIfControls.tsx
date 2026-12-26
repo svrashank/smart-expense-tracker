@@ -6,8 +6,8 @@ import MoneyField from "../MoneyField";
 import CategoryDot from "../CategoryDot";
 import type { Category } from "../../api/types";
 import { formatINR } from "../../lib/format";
-import { DURATION, transition } from "../../lib/motion";
-import { COLORS, FONT_MONO } from "../../theme";
+import { transition } from "../../lib/motion";
+import { COLORS } from "../../theme";
 import {
   HORIZONS,
   MAX_CUTS,
@@ -26,19 +26,19 @@ import {
 // The "Change something" column of Insights → What if (DESIGN.md §4.10 feature 4).
 // Each change is a checkbox row; ticking it opens its inputs.
 
-const valueSx = { fontSize: 13, color: COLORS.ink, fontVariantNumeric: "tabular-nums" } as const;
+const valueSx = { fontSize: 13, color: COLORS.ink } as const;
 
 const sliderSx = {
-  "& .MuiSlider-markLabel": { fontSize: 11.5, color: COLORS.muted, fontFamily: FONT_MONO },
+  "& .MuiSlider-markLabel": { fontSize: 12, color: COLORS.muted },
   // Keep the end labels inside the panel instead of centring them on the end marks.
   "& .MuiSlider-markLabel[data-index='0']": { transform: "translateX(-4px)" },
 } as const;
 
-function ChangeRow({ label, checked, onToggle, disabled, children }: { label: string; checked: boolean; onToggle: (on: boolean) => void; disabled?: boolean; children: ReactNode }) {
+function ChangeRow({ label, checked, onToggle, children }: { label: string; checked: boolean; onToggle: (on: boolean) => void; children: ReactNode }) {
   return (
     <Box sx={{ borderBottom: `1px solid ${COLORS.border}` }}>
       <FormControlLabel
-        control={<Checkbox size="small" checked={checked} onChange={(e) => onToggle(e.target.checked)} disabled={disabled} />}
+        control={<Checkbox size="small" checked={checked} onChange={(e) => onToggle(e.target.checked)} />}
         label={
           <Typography fontSize={14} fontWeight={500} color={COLORS.ink}>
             {label}
@@ -125,7 +125,7 @@ function CutRow({
           getAriaValueText={(v) => `${v}% less`}
           sx={{ flex: 1 }}
         />
-        <Typography sx={{ ...valueSx, fontFamily: FONT_MONO, minWidth: 40, textAlign: "right" }}>−{cut.pct}%</Typography>
+        <Typography sx={{ ...valueSx, minWidth: 40, textAlign: "right" }}>−{cut.pct}%</Typography>
       </Stack>
     </Box>
   );
@@ -142,14 +142,14 @@ export default function WhatIfControls({
 }: {
   draft: WhatIfDraft;
   onChange: (draft: WhatIfDraft) => void;
-  categories: Category[] | undefined;
+  categories: Category[];
   colors: Map<number, string>;
   incomeMonthly: number | null;
   horizon: number;
   onHorizon: (months: number) => void;
 }) {
   const errors = draftErrors(draft);
-  const expense = (categories ?? []).filter((c) => c.type === "expense");
+  const expense = categories.filter((c) => c.type === "expense");
   const set = (patch: Partial<WhatIfDraft>) => onChange({ ...draft, ...patch });
   const sipValue = Number(draft.sipAmount.replace(/,/g, "").trim());
 
@@ -184,7 +184,7 @@ export default function WhatIfControls({
       </TextField>
 
       <Box sx={{ borderTop: `1px solid ${COLORS.border}` }}>
-        <ChangeRow label="Spend less on" checked={draft.cut} onToggle={tickCut} disabled={!categories}>
+        <ChangeRow label="Spend less on" checked={draft.cut} onToggle={tickCut}>
           <Stack spacing={2}>
             {draft.cuts.map((cut, i) => (
               <CutRow
@@ -237,7 +237,6 @@ export default function WhatIfControls({
             error={Boolean(errors.sipAmount)}
             helperText={errors.sipAmount}
             fullWidth
-            slotProps={{ htmlInput: { style: { fontVariantNumeric: "tabular-nums" } } }}
           />
           <Stack direction="row" gap={1} mt={1} flexWrap="wrap">
             {SIP_CHIPS.map((amount) => {
@@ -251,12 +250,11 @@ export default function WhatIfControls({
                   aria-pressed={selected}
                   sx={{
                     height: { xs: 40, md: 32 },
-                    fontSize: 12.5,
-                    fontVariantNumeric: "tabular-nums",
+                    fontSize: 13,
                     borderColor: selected ? COLORS.accent : COLORS.border,
                     background: selected ? COLORS.accentSoft : "transparent",
                     color: selected ? COLORS.accent : COLORS.ink,
-                    transition: transition("background-color, border-color, color", DURATION.instant),
+                    transition: transition("background-color, border-color, color"),
                   }}
                 />
               );
@@ -276,7 +274,7 @@ export default function WhatIfControls({
               getAriaValueText={(v) => `${v}% a year`}
               sx={{ flex: 1 }}
             />
-            <Typography sx={{ ...valueSx, fontFamily: FONT_MONO, minWidth: 76, textAlign: "right", whiteSpace: "nowrap" }}>{draft.stepUpPct}% a year</Typography>
+            <Typography sx={{ ...valueSx, minWidth: 76, textAlign: "right", whiteSpace: "nowrap" }}>{draft.stepUpPct}% a year</Typography>
           </Stack>
         </ChangeRow>
 
@@ -290,7 +288,6 @@ export default function WhatIfControls({
               error={Boolean(errors.purchaseAmount)}
               helperText={errors.purchaseAmount ?? (draft.purchaseAmount.trim() ? undefined : "Enter an amount to see it.")}
               fullWidth
-              slotProps={{ htmlInput: { style: { fontVariantNumeric: "tabular-nums" } } }}
             />
             <TextField
               size="small"

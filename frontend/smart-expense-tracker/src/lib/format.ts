@@ -1,14 +1,17 @@
-const inr = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 });
+const wholeRupees = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 });
+const withPaise = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const inrCompact = new Intl.NumberFormat("en-IN", { notation: "compact", maximumFractionDigits: 1 });
 
-// ₹1,24,500 (Indian digit grouping). Pass `sign` to prefix + / −.
+// ₹1,24,500 or ₹1,250.50: whole rupees or exactly two decimals, never one. Indian
+// digit grouping. Pass `sign` to prefix + / −.
 export function formatINR(n: number, opts: { sign?: boolean } = {}) {
-  const prefix = opts.sign ? (n > 0 ? "+" : n < 0 ? "−" : "") : n < 0 ? "−" : "";
-  return `${prefix}₹${inr.format(Math.abs(n))}`;
+  const value = Math.round(n * 100) / 100;
+  const prefix = value < 0 ? "−" : opts.sign && value > 0 ? "+" : "";
+  return `${prefix}₹${(Number.isInteger(value) ? wholeRupees : withPaise).format(Math.abs(value))}`;
 }
 
-// Whole rupees, for headline numbers and count-ups (no paise flickering mid-tween):
-//   <AnimatedNumber value={total} format={formatRupees} />
+// Whole rupees, for headline numbers (no paise flickering while they roll):
+//   <Stat label="Spent" value={total} format={formatRupees} />
 export const formatRupees = (n: number) => formatINR(Math.round(n));
 export const formatRupeesSigned = (n: number) => formatINR(Math.round(n), { sign: true });
 

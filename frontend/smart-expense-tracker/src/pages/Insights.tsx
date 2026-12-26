@@ -1,26 +1,26 @@
 import { useEffect } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
-import { Box, Skeleton, Stack, Typography } from "@mui/material";
+import { Box, Typography } from "@mui/material";
 import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
 import MonthSwitcher from "../components/MonthSwitcher";
-import { ErrorNotice } from "../components/LoadState";
-import { refetchSx } from "../components/styles";
-import { Reveal } from "../components/motion";
-import PageTabs from "../components/insights/PageTabs";
+import { SkeletonRows } from "../components/Skeletons";
+import Load from "../components/Load";
+import { Sheet } from "../components/motion";
+import PageTabs from "../components/PageTabs";
 import HealthChecklist, { ChecklistSkeleton } from "../components/insights/HealthChecklist";
-import { InsightList } from "../components/insights/InsightCard";
+import InsightList from "../components/insights/InsightList";
 import RecurringPanel from "../components/insights/RecurringPanel";
 import YearReview from "../components/insights/YearReview";
 import YearSwitcher from "../components/insights/YearSwitcher";
-import { useInsightDismiss } from "../components/insights/useInsightDismiss";
 import NextMoveTab from "../components/advice/NextMoveTab";
 import WhatIfTab from "../components/advice/WhatIfTab";
-import { getInsights, listRecurring } from "../api";
+import { dismissInsight, getInsights, listRecurring, restoreInsight } from "../api";
 import { useApi } from "../hooks/useApi";
+import { useDismiss } from "../hooks/useDismiss";
 import { useReducedMotion } from "../hooks/useReducedMotion";
 import { formatMonth } from "../lib/format";
-import { COLORS, FONT_MONO } from "../theme";
+import { COLORS } from "../theme";
 
 type TabKey = "month" | "next-move" | "what-if" | "year";
 
@@ -43,14 +43,14 @@ function toGoalId(value: string | null) {
 function ThisMonth({ month, year }: { month: number; year: number }) {
   const location = useLocation();
   const reduced = useReducedMotion();
-  const report = useApi(() => getInsights(month, year), [month, year]);
+  const report = useApi(getInsights, [month, year]);
   const recurring = useApi(listRecurring, []);
-  const { hidden, dismiss } = useInsightDismiss(report.reload);
+  const { hidden, dismiss } = useDismiss(dismissInsight, restoreInsight);
+  // The month on screen: still the old one until the new month's report is here.
+  const [shownMonth, shownYear] = report.shown;
+  const monthName = formatMonth(shownMonth, shownYear);
 
-  const insights = report.data?.insights ?? [];
-  const visibleCount = insights.filter((i) => !hidden.has(i.id)).length;
-
-  // "/insights#recurring" (from a subscriptions card) scrolls to that panel once it's there.
+  // "/insights#recurring" (from a subscriptions insight) scrolls to that panel once it's there.
   useEffect(() => {
     if (location.hash === "#recurring" && recurring.data) {
       document.getElementById("recurring")?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
@@ -59,43 +59,19 @@ function ThisMonth({ month, year }: { month: number; year: number }) {
 
   return (
     <>
-      <Reveal index={0}>
-        <Panel title="Health check" subtitle={`${formatMonth(month, year)}. Open a row to see why it matters and how it's worked out.`}>
-          {report.error && <ErrorNotice message={report.error} onRetry={report.reload} />}
-          {!report.data && report.loading && <ChecklistSkeleton />}
-          {report.data && (
-            <Box sx={refetchSx(report.loading)}>
-              <HealthChecklist checks={report.data.checks} month={month} year={year} />
-            </Box>
-          )}
+      <Sheet at={shownYear * 12 + shownMonth}>
+        <Panel title="Health check" subtitle={`${monthName}. Open a row to see why it matters and how it's worked out.`}>
+          <Load of={report} skeleton={<ChecklistSkeleton />}>
+            {({ checks }) => <HealthChecklist checks={checks} month={shownMonth} year={shownYear} />}
+          </Load>
         </Panel>
-      </Reveal>
+      </Sheet>
 
       <Box sx={{ display: "grid", gap: 3, mt: 3, gridTemplateColumns: { xs: "1fr", lg: "2fr 1fr" }, alignItems: "start" }}>
-        <Reveal index={1}>
-          <Panel
-            title={
-              <>
-                Worth a look{" "}
-                {report.data && (
-                  <Box component="span" fontFamily={FONT_MONO} fontSize={14} color={COLORS.muted}>
-                    ({visibleCount})
-                  </Box>
-                )}
-              </>
-            }
-            subtitle="Patterns in your money, with the numbers behind them."
-          >
-            {report.error && !report.data && <ErrorNotice message={report.error} onRetry={report.reload} />}
-            {!report.data && report.loading && (
-              <Stack spacing={1.5}>
-                {[0, 1, 2].map((i) => (
-                  <Skeleton key={i} variant="rounded" height={92} />
-                ))}
-              </Stack>
-            )}
-            {report.data && (
-              <Box sx={refetchSx(report.loading)}>
+        <Sheet at={shownYear * 12 + shownMonth} sx={{ minWidth: 0 }}>
+          <Panel title="Worth a look" subtitle="Patterns in your money, with the numbers behind them.">
+            <Load of={report} skeleton={<SkeletonRows rows={3} />}>
+              {({ insights }) => (
                 <InsightList
                   insights={insights}
                   hidden={hidden}
@@ -103,18 +79,17 @@ function ThisMonth({ month, year }: { month: number; year: number }) {
                   limit={5}
                   empty={
                     <Typography fontSize={14} color={COLORS.muted} py={1}>
-                      Nothing stands out for {formatMonth(month, year)}. The health check above still shows where things stand.
+                      Nothing stands out for {monthName}. The health check above still shows where things stand.
                     </Typography>
                   }
                 />
-              </Box>
-            )}
+              )}
+            </Load>
           </Panel>
-        </Reveal>
+        </Sheet>
 
-        <Reveal index={2}>
-          <RecurringPanel data={recurring.data} loading={recurring.loading} error={recurring.error} onRetry={recurring.reload} />
-        </Reveal>
+        {/* Repeats don't belong to one month, so this panel stays put. */}
+        <RecurringPanel of={recurring} />
       </Box>
     </>
   );
@@ -158,10 +133,12 @@ export default function Insights() {
         // goal_id only means something on What if, so leaving that tab drops it.
         onChange={(t) => update({ tab: t === "month" ? null : t, ...(t === "what-if" ? {} : { goal_id: null }) })}
       />
-      {tab === "month" && <ThisMonth month={month} year={year} />}
-      {tab === "next-move" && <NextMoveTab month={month} year={year} />}
-      {tab === "what-if" && <WhatIfTab goalId={toGoalId(params.get("goal_id"))} />}
-      {tab === "year" && <YearReview year={reviewYear} />}
+      <Sheet at={TABS.findIndex((t) => t.key === tab)} name={`insights:${tab}`}>
+        {tab === "month" && <ThisMonth month={month} year={year} />}
+        {tab === "next-move" && <NextMoveTab month={month} year={year} />}
+        {tab === "what-if" && <WhatIfTab goalId={toGoalId(params.get("goal_id"))} />}
+        {tab === "year" && <YearReview year={reviewYear} />}
+      </Sheet>
     </>
   );
 }

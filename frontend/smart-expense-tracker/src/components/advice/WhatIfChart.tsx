@@ -1,25 +1,22 @@
+import { memo } from "react";
 import { Box, Stack, Typography } from "@mui/material";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { WhatIfResult } from "../../api/types";
-import { useReducedMotion } from "../../hooks/useReducedMotion";
-import { formatINR, formatINRCompact } from "../../lib/format";
-import { DURATION } from "../../lib/motion";
-import { COLORS, FONT_MONO, FONT_SANS } from "../../theme";
+import { useChartMotion } from "../../hooks/useDrawIn";
+import { formatINRCompact, formatRupees, formatRupeesSigned } from "../../lib/format";
+import { COLORS } from "../../theme";
+import { axis, rupeeAxis, tooltipBox } from "../chart";
 import { formatMonthYear } from "./WhatIfDraft";
-
-// Invested value month by month: "Today's path" (dashed, muted) against "With
-// changes" (solid, accent) on one y-axis. DESIGN.md §4.10 feature 4.
 
 type Point = WhatIfResult["series"][number];
 
 const HEIGHT = 260;
-const tick = { fill: COLORS.muted, fontSize: 11.5, fontFamily: FONT_MONO };
 
 function LegendKey({ dashed, color, label }: { dashed?: boolean; color: string; label: string }) {
   return (
     <Stack direction="row" alignItems="center" gap={0.75}>
       <Box sx={{ width: 16, borderTop: `2px ${dashed ? "dashed" : "solid"} ${color}` }} />
-      <Typography fontSize={12.5} color={COLORS.muted}>
+      <Typography fontSize={13} color={COLORS.muted}>
         {label}
       </Typography>
     </Stack>
@@ -49,14 +46,7 @@ function endLabel(lastIndex: number, above: boolean) {
   return function EndLabel(props: { x?: number | string; y?: number | string; index?: number; value?: unknown }) {
     if (props.index !== lastIndex || props.x === undefined || props.y === undefined) return null;
     return (
-      <text
-        x={Number(props.x) + 6}
-        y={Number(props.y) + (above ? -6 : 14)}
-        fill={COLORS.ink}
-        fontFamily={FONT_MONO}
-        fontSize={12}
-        style={{ fontVariantNumeric: "tabular-nums" }}
-      >
+      <text x={Number(props.x) + 6} y={Number(props.y) + (above ? -6 : 14)} fill={COLORS.ink} fontSize={12}>
         {formatINRCompact(Number(props.value))}
       </text>
     );
@@ -69,36 +59,31 @@ function ChartTooltip({ active, payload, showScenario }: { active?: boolean; pay
   const diff = point.scenario - point.baseline;
   const row = (label: string, value: string, color: string = COLORS.ink) => (
     <Stack direction="row" justifyContent="space-between" gap={2}>
-      <Typography fontSize={12} color={COLORS.muted}>
-        {label}
-      </Typography>
-      <Typography fontSize={12} fontFamily={FONT_MONO} color={color} sx={{ fontVariantNumeric: "tabular-nums" }}>
-        {value}
-      </Typography>
+      <Box color={COLORS.muted}>{label}</Box>
+      <Box color={color}>{value}</Box>
     </Stack>
   );
   return (
-    <Box sx={{ background: COLORS.surface, border: `1px solid ${COLORS.border}`, borderRadius: "4px", px: 1.5, py: 1, minWidth: 190, fontFamily: FONT_SANS }}>
-      <Typography fontSize={12.5} fontWeight={600} color={COLORS.ink} mb={0.5}>
+    <Box style={{ ...tooltipBox, minWidth: 190 }}>
+      <Box fontWeight={600} mb={0.25}>
         {formatMonthYear(point.month)}
-      </Typography>
-      {row("Today's path", formatINR(Math.round(point.baseline)))}
-      {showScenario && row("With changes", formatINR(Math.round(point.scenario)))}
-      {showScenario &&
-        row("Difference", diff === 0 ? "No change" : formatINR(Math.round(diff), { sign: true }), diff > 0 ? COLORS.accent : diff < 0 ? COLORS.negative : COLORS.muted)}
+      </Box>
+      {row("Today's path", formatRupees(point.baseline))}
+      {showScenario && row("With changes", formatRupees(point.scenario))}
+      {showScenario && row("Difference", diff === 0 ? "No change" : formatRupeesSigned(diff), diff > 0 ? COLORS.positive : diff < 0 ? COLORS.negative : COLORS.muted)}
     </Box>
   );
 }
 
-export default function WhatIfChart({ series, showScenario }: { series: Point[]; showScenario: boolean }) {
-  const reduced = useReducedMotion();
-  const motion = { isAnimationActive: !reduced, animationDuration: DURATION.slow, animationEasing: "ease-out" as const };
+function WhatIfChart({ series, showScenario }: { series: Point[]; showScenario: boolean }) {
+  const motion = useChartMotion(series);
   const last = series[series.length - 1];
   const scenarioOnTop = !last || last.scenario >= last.baseline;
   const lastIndex = series.length - 1;
+  const highest = Math.max(0, ...series.flatMap((p) => (showScenario ? [p.baseline, p.scenario] : [p.baseline])));
   const short = series.length <= 24;
   const summary = last
-    ? `Invested value over time. Today's path ends at ${formatINR(Math.round(last.baseline))}${showScenario ? `, with changes at ${formatINR(Math.round(last.scenario))}` : ""}.`
+    ? `Invested value over time. Today's path ends at ${formatRupees(last.baseline)}${showScenario ? `, with changes at ${formatRupees(last.scenario)}` : ""}.`
     : "Invested value over time.";
 
   return (
@@ -116,9 +101,10 @@ export default function WhatIfChart({ series, showScenario }: { series: Point[];
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={series} margin={{ top: 12, right: 64, left: 0, bottom: 0 }}>
             <CartesianGrid vertical={false} stroke={COLORS.border} />
-            <XAxis dataKey="month" ticks={xTicks(series)} tickFormatter={yearTick(short)} axisLine={false} tickLine={false} tick={tick} dy={8} interval={0} />
-            <YAxis axisLine={false} tickLine={false} width={56} tickFormatter={(v: number) => formatINRCompact(v)} tick={tick} />
+            <XAxis {...axis} dataKey="month" ticks={xTicks(series)} tickFormatter={yearTick(short)} dy={8} interval={0} />
+            <YAxis {...rupeeAxis(highest)} />
             <Tooltip
+              isAnimationActive={false}
               cursor={{ stroke: COLORS.faint, strokeWidth: 1 }}
               content={({ active, payload }) => <ChartTooltip active={active} payload={payload as readonly { payload?: Point }[]} showScenario={showScenario} />}
             />
@@ -151,7 +137,7 @@ export default function WhatIfChart({ series, showScenario }: { series: Point[];
         </ResponsiveContainer>
       </Box>
       {!showScenario && (
-        <Typography fontSize={12.5} color={COLORS.muted} mt={1.5} textAlign="center">
+        <Typography fontSize={13} color={COLORS.muted} mt={1.5} textAlign="center">
           {/* The controls sit above the chart below lg. */}
           <Box component="span" sx={{ display: { xs: "none", lg: "inline" } }}>
             Tick a change on the left to compare.
@@ -164,3 +150,7 @@ export default function WhatIfChart({ series, showScenario }: { series: Point[];
     </Box>
   );
 }
+
+// Invested value month by month: "Today's path" (dashed, muted) against "With
+// changes" (solid, accent) on one y-axis. DESIGN.md §4.10 feature 4.
+export default memo(WhatIfChart);

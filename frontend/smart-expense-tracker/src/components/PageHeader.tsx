@@ -1,7 +1,7 @@
 import { type ReactNode } from "react";
 import { Box, Stack, Typography } from "@mui/material";
 import { ProfileAvatar } from "./DashboardLayout";
-import { COLORS, FONT_SERIF } from "../theme";
+import { COLORS } from "../theme";
 
 export default function PageHeader({
   title,
@@ -22,18 +22,11 @@ export default function PageHeader({
     >
       <Stack direction="row" justifyContent="space-between" alignItems="flex-start" gap={2}>
         <Box>
-          <Typography
-            component="h1"
-            fontFamily={FONT_SERIF}
-            fontWeight={500}
-            fontSize={{ xs: 24, md: 28 }}
-            color={COLORS.ink}
-            sx={{ letterSpacing: "-0.01em" }}
-          >
+          <Typography component="h1" fontWeight={600} fontSize={28} lineHeight={1.25} color={COLORS.ink} sx={{ letterSpacing: "-0.015em" }}>
             {title}
           </Typography>
           {subtitle && (
-            <Typography variant="body2" color={COLORS.muted} mt={0.5}>
+            <Typography fontSize={14} color={COLORS.muted} mt={0.5}>
               {subtitle}
             </Typography>
           )}
@@ -42,7 +35,7 @@ export default function PageHeader({
           <ProfileAvatar />
         </Box>
       </Stack>
-      <Stack direction="row" alignItems="center" gap={1.5} flexWrap="wrap">
+      <Stack direction="row" alignItems="center" gap={1.5} flexWrap="wrap" sx={{ display: { xs: actions ? "flex" : "none", sm: "flex" } }}>
         {actions}
         <Box sx={{ display: { xs: "none", sm: "block" } }}>
           <ProfileAvatar />

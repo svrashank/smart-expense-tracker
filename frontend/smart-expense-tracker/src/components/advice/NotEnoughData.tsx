@@ -16,7 +16,7 @@ export default function NotEnoughData({ compact = false }: { compact?: boolean }
   if (compact) {
     return (
       <Stack direction={{ xs: "column", sm: "row" }} alignItems={{ sm: "center" }} justifyContent="space-between" gap={1.5}>
-        <Typography fontSize={13.5} color={COLORS.muted}>
+        <Typography fontSize={14} color={COLORS.muted}>
           Import at least 3 months of transactions to see this.
         </Typography>
         {action}

@@ -7,7 +7,9 @@ export function parseAmount(raw: string, field = "an amount", opts: { allowZero?
   if (!raw.trim() || !Number.isFinite(value) || tooSmall) {
     throw new ApiError(`Enter ${field}${opts.allowZero ? "" : " greater than zero"}.`, 422);
   }
-  if (Math.round(value * 100) !== value * 100) throw new ApiError("Amounts can have at most 2 decimal places.", 422);
+  // Not `value * 100`: in floating point 1.1 * 100 is 110.00000000000001, which would
+  // turn away a perfectly good ₹1.10.
+  if (Number(value.toFixed(2)) !== value) throw new ApiError("Amounts can have at most 2 decimal places.", 422);
   return value;
 }
 

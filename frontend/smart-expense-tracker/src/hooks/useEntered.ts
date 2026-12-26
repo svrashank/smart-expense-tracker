@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 
 // False on the first render, true once the browser has painted it. Drive a CSS
-// transition from it so bars and meters grow in on mount:
-//   const entered = useEntered();
-//   <Box sx={{ width: entered ? `${pct}%` : 0, transition: transition("width", DURATION.slow) }} />
-export function useEntered() {
-  const [entered, setEntered] = useState(false);
+// transition from it so a bar can grow in from zero. Pass `active: false` to start
+// in place instead (see useDrawIn).
+export function useEntered(active = true) {
+  const [entered, setEntered] = useState(!active);
   useEffect(() => {
+    if (entered) return;
     // Two frames: the first lets the browser paint the "before" state.
     let second = 0;
     const first = requestAnimationFrame(() => {
@@ -16,6 +16,6 @@ export function useEntered() {
       cancelAnimationFrame(first);
       cancelAnimationFrame(second);
     };
-  }, []);
+  }, [entered]);
   return entered;
 }

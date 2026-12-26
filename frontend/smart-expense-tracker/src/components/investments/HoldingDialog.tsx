@@ -23,7 +23,7 @@ export default function HoldingDialog({
   holding: Holding | null;
   platforms: string[]; // ones already in use, offered first
   onClose: () => void;
-  onSaved: (action: "created" | "updated") => void;
+  onSaved: (saved: Holding, action: "created" | "updated") => void;
 }) {
   const [name, setName] = useState(holding?.name ?? "");
   const [symbol, setSymbol] = useState(holding?.symbol ?? "");
@@ -63,9 +63,8 @@ export default function HoldingDialog({
       avg_buy_price: parseAmount(avg, singleUnit ? "the amount invested" : "the average buy price"),
       current_price: parseAmount(price, singleUnit ? "the current value" : "the current price"),
     };
-    if (holding) await updateHolding(holding.id, input);
-    else await createHolding(input);
-    onSaved(holding ? "updated" : "created");
+    if (holding) onSaved(await updateHolding(holding.id, input), "updated");
+    else onSaved(await createHolding(input), "created");
   }
 
   return (

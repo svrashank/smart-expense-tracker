@@ -1,11 +1,10 @@
 import { type ReactNode } from "react";
 import { Box, Card, Stack, Typography, type SxProps, type Theme } from "@mui/material";
-import { useNavigate } from "react-router-dom";
+import { Link as RouterLink } from "react-router-dom";
 import { cardSx } from "./styles";
-import { COLORS, FONT_SERIF } from "../theme";
-import { DURATION, transition } from "../lib/motion";
+import { COLORS } from "../theme";
 
-// The standard white card. `link` renders a "View all →" style link in the header.
+// The standard panel. `link` puts a link to another page in the header.
 export default function Panel({
   title,
   subtitle,
@@ -21,20 +20,19 @@ export default function Panel({
   children: ReactNode;
   sx?: SxProps<Theme>;
 }) {
-  const navigate = useNavigate();
   const hasHeader = title || action || link;
   return (
-    <Card sx={[cardSx, ...(Array.isArray(sx) ? sx : [sx])]}>
+    <Card sx={[cardSx, { minWidth: 0 }, ...(Array.isArray(sx) ? sx : [sx])]}>
       {hasHeader && (
-        <Stack direction="row" justifyContent="space-between" alignItems="flex-start" gap={2} mb={2.5}>
-          <Box>
+        <Stack direction="row" justifyContent="space-between" alignItems="flex-start" gap={2} mb={2}>
+          <Box minWidth={0}>
             {title && (
-              <Typography component="h2" fontFamily={FONT_SERIF} fontSize={18} fontWeight={500} color={COLORS.ink}>
+              <Typography component="h2" fontSize={16} fontWeight={600} color={COLORS.ink}>
                 {title}
               </Typography>
             )}
             {subtitle && (
-              <Typography variant="caption" color={COLORS.muted} display="block" mt={0.25}>
+              <Typography fontSize={13} color={COLORS.muted}>
                 {subtitle}
               </Typography>
             )}
@@ -42,30 +40,14 @@ export default function Panel({
           {action}
           {link && (
             <Typography
-              component="button"
-              onClick={() => navigate(link.to)}
+              component={RouterLink}
+              to={link.to}
               fontSize={13}
               fontWeight={600}
-              color={COLORS.accent}
-              sx={{
-                background: "none",
-                border: "none",
-                // A 40px-tall tap target; the negative margins keep the text where it was.
-                minHeight: 40,
-                display: "inline-flex",
-                alignItems: "center",
-                px: 1,
-                mx: -1,
-                my: -1.25,
-                cursor: "pointer",
-                whiteSpace: "nowrap",
-                fontFamily: "inherit",
-                transition: transition("opacity", DURATION.instant),
-                "&:hover": { opacity: 0.75 },
-                "&:focus-visible": { outline: `2px solid ${COLORS.accent}`, outlineOffset: 2 },
-              }}
+              // A 40px-tall tap target; the negative margins keep the text where it was.
+              sx={{ minHeight: 40, display: "inline-flex", alignItems: "center", px: 1, mx: -1, my: -1, whiteSpace: "nowrap" }}
             >
-              {link.label} →
+              {link.label}
             </Typography>
           )}
         </Stack>

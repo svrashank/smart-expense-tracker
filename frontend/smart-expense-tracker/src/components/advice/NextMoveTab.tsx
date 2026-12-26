@@ -2,9 +2,8 @@ import { useId, useState } from "react";
 import { Box, Skeleton, Stack, Typography } from "@mui/material";
 import Panel from "../Panel";
 import Meter from "../Meter";
-import { ErrorNotice } from "../LoadState";
-import { refetchSx } from "../styles";
-import { AnimatedNumber, Reveal } from "../motion";
+import Load from "../Load";
+import { AnimatedNumber, Sheet } from "../motion";
 import AdviceFootnote from "./AdviceFootnote";
 import NotEnoughData from "./NotEnoughData";
 import ProfileNudge from "./ProfileNudge";
@@ -12,16 +11,13 @@ import Waterfall from "./Waterfall";
 import { HowWeGotThisButton, SnapshotList } from "./SnapshotDetails";
 import { MoveAction, StepNumber } from "./MoveParts";
 import { getNextMove, getSnapshot } from "../../api";
-import type { MoneyMove } from "../../api/types";
-import { useApi } from "../../hooks/useApi";
-import { formatINR } from "../../lib/format";
-import { COLORS, FONT_MONO, FONT_SERIF } from "../../theme";
+import type { FinancialSnapshot, MoneyMove, NextBestMove } from "../../api/types";
+import { useApi, type ApiState } from "../../hooks/useApi";
+import { formatRupees } from "../../lib/format";
+import { COLORS } from "../../theme";
 
 // Insights → Next move (DESIGN.md §4.10 feature 1): the summary with the waterfall
 // and "How we got this", then every step with its reason, progress and action.
-
-const inr = (n: number) => formatINR(Math.round(n));
-const headline = { fontFamily: FONT_SERIF, fontSize: { xs: 22, md: 26 }, fontWeight: 500, lineHeight: 1.25 } as const;
 
 function monthLabel(month: number, year: number) {
   const d = new Date(year, month - 1, 1);
@@ -37,26 +33,26 @@ function Step({ move }: { move: MoneyMove }) {
       </Box>
       <Box minWidth={0}>
         <Stack direction="row" justifyContent="space-between" alignItems="baseline" gap={2}>
-          <Typography component="h3" fontSize={15} fontWeight={600} color={COLORS.ink} lineHeight={1.4}>
+          <Typography component="h3" fontSize={14} fontWeight={600} color={COLORS.ink}>
             {move.title}
           </Typography>
-          <Typography fontFamily={FONT_MONO} fontSize={15} fontWeight={600} color={COLORS.ink} flexShrink={0}>
-            <AnimatedNumber value={move.amount} format={inr} />
+          <Typography fontSize={14} fontWeight={600} color={COLORS.ink} flexShrink={0}>
+            <AnimatedNumber value={move.amount} format={formatRupees} />
           </Typography>
         </Stack>
         <Typography fontSize={13} color={COLORS.muted} mt={0.25}>
           Into: {move.destination}
         </Typography>
-        <Typography fontSize={13.5} color={COLORS.ink} mt={1} lineHeight={1.55}>
+        <Typography fontSize={14} color={COLORS.ink} mt={1}>
           {move.reason}
         </Typography>
         {p && p.target > 0 && (
           <Stack direction="row" alignItems="center" columnGap={1.5} rowGap={0.75} flexWrap="wrap" mt={1.5} maxWidth={520}>
             <Box flex="1 1 120px" minWidth={0}>
-              <Meter value={p.current / p.target} height={6} label={`${move.title}: ${inr(p.current)} of ${inr(p.target)}`} />
+              <Meter value={p.current / p.target} height={6} label={`${move.title}: ${formatRupees(p.current)} of ${formatRupees(p.target)}`} />
             </Box>
-            <Typography fontFamily={FONT_MONO} fontSize={12} color={COLORS.muted} whiteSpace="nowrap" sx={{ fontVariantNumeric: "tabular-nums" }}>
-              {inr(p.current)} of {inr(p.target)}
+            <Typography fontSize={12} color={COLORS.muted} whiteSpace="nowrap">
+              {formatRupees(p.current)} of {formatRupees(p.target)}
             </Typography>
           </Stack>
         )}
@@ -97,119 +93,97 @@ function TabSkeleton() {
   );
 }
 
-export default function NextMoveTab({ month, year }: { month: number; year: number }) {
-  const next = useApi(() => getNextMove(month, year), [month, year]);
-  const snapshot = useApi(() => getSnapshot(month, year), [month, year]);
+function Moves({ data, snapshot, month, year }: { data: NextBestMove; snapshot: ApiState<FinancialSnapshot>; month: number; year: number }) {
   const [open, setOpen] = useState(false);
   const detailsId = useId();
-  const d = next.data;
-
-  if (!d) {
+  if (data.moves.length === 0) {
     return (
-      <>
-        {next.error ? (
-          <Panel>
-            <ErrorNotice message={next.error} onRetry={next.reload} />
-          </Panel>
-        ) : (
-          <TabSkeleton />
-        )}
-        <AdviceFootnote />
-      </>
+      <Panel>
+        <NotEnoughData />
+      </Panel>
     );
   }
-
-  const short = d.moves.length === 1 && d.moves[0].kind === "spend_less";
-  const shortBy = short ? (d.surplus < 0 ? -d.surplus : d.moves[0].amount) : 0;
+  const short = data.moves.length === 1 && data.moves[0].kind === "spend_less";
+  const headline = !short ? data.surplus : data.surplus < 0 ? -data.surplus : data.moves[0].amount;
   const label = monthLabel(month, year);
-
-  if (d.moves.length === 0) {
-    return (
-      <>
-        <Reveal index={0}>
-          <Panel>
-            {next.error && <ErrorNotice message={next.error} onRetry={next.reload} />}
-            <Box sx={refetchSx(next.loading)}>
-              <NotEnoughData />
-            </Box>
-          </Panel>
-        </Reveal>
-        <AdviceFootnote />
-      </>
-    );
-  }
 
   return (
     <>
       <Stack spacing={3} useFlexGap>
-        <Reveal index={0}>
-          <Panel>
-            {next.error && (
-              <Box mb={2}>
-                <ErrorNotice message={next.error} onRetry={next.reload} />
+        <Panel>
+          <Stack direction="row" justifyContent="space-between" alignItems="flex-start" columnGap={3} rowGap={1} flexWrap="wrap">
+            <Box minWidth={0} flex="1 1 260px">
+              <Typography component="h2" fontSize={28} fontWeight={600} lineHeight={1.25} letterSpacing="-0.015em" color={short ? COLORS.negative : COLORS.ink}>
+                <AnimatedNumber value={headline} format={formatRupees} />{" "}
+                <Box component="span" fontSize={16} fontWeight={400} letterSpacing={0} color={COLORS.muted}>
+                  {short ? `short in ${label}` : `to put to work in ${label}`}
+                </Box>
+              </Typography>
+              <Typography fontSize={13} color={COLORS.muted} mt={0.75}>
+                {data.surplus_basis}
+              </Typography>
+            </Box>
+            <HowWeGotThisButton open={open} onClick={() => setOpen((v) => !v)} controls={detailsId} />
+          </Stack>
+          {!short && (
+            <Box mt={3}>
+              <Waterfall moves={data.moves} surplus={data.surplus} />
+            </Box>
+          )}
+          <SnapshotList
+            open={open}
+            id={detailsId}
+            snapshot={snapshot.data ?? null}
+            assumptions={[] /* listed in full below the steps */}
+            error={snapshot.error}
+            onRetry={snapshot.reload}
+          />
+        </Panel>
+
+        {!data.profile_complete && <ProfileNudge />}
+
+        <Panel>
+          <Box component="ol" aria-label="Steps, in order" sx={{ listStyle: "none", m: 0, p: 0 }}>
+            {data.moves.map((m, i) => (
+              <Box
+                key={`${m.step}-${m.kind}`}
+                component="li"
+                sx={{ py: 2.5, "&:first-of-type": { pt: 0 }, "&:last-of-type": { pb: 0 }, borderTop: i ? `1px solid ${COLORS.border}` : "none" }}
+              >
+                <Step move={m} />
               </Box>
-            )}
-            <Box sx={refetchSx(next.loading)}>
-              <Stack direction="row" justifyContent="space-between" alignItems="flex-start" columnGap={3} rowGap={1} flexWrap="wrap">
-                <Box minWidth={0} flex="1 1 260px">
-                  <Typography component="h2" sx={headline} color={short ? COLORS.negative : COLORS.ink}>
-                    <AnimatedNumber value={short ? shortBy : d.surplus} format={inr} /> {short ? `short in ${label}` : `to put to work in ${label}`}
-                  </Typography>
-                  <Typography fontSize={13} color={COLORS.muted} mt={0.75} lineHeight={1.5}>
-                    {d.surplus_basis}
-                  </Typography>
-                </Box>
-                <HowWeGotThisButton open={open} onClick={() => setOpen((v) => !v)} controls={detailsId} />
-              </Stack>
-              {!short && (
-                <Box mt={3}>
-                  <Waterfall moves={d.moves} surplus={d.surplus} />
-                </Box>
-              )}
-              <SnapshotList
-                open={open}
-                id={detailsId}
-                snapshot={snapshot.data ?? null}
-                assumptions={[] /* listed in full below the steps */}
-                error={snapshot.error}
-                onRetry={snapshot.reload}
-              />
-            </Box>
-          </Panel>
-        </Reveal>
-
-        {!d.profile_complete && <ProfileNudge />}
-
-        <Reveal index={1}>
-          <Panel>
-            <Box component="ol" aria-label="Steps, in order" sx={{ listStyle: "none", m: 0, p: 0, ...refetchSx(next.loading) }}>
-              {d.moves.map((m, i) => (
-                <Reveal
-                  key={`${m.step}-${m.kind}`}
-                  component="li"
-                  index={i + 1}
-                  sx={{ py: 2.5, "&:first-of-type": { pt: 0 }, "&:last-of-type": { pb: 0 }, borderTop: i ? `1px solid ${COLORS.border}` : "none" }}
-                >
-                  <Step move={m} />
-                </Reveal>
-              ))}
-            </Box>
-          </Panel>
-        </Reveal>
+            ))}
+          </Box>
+        </Panel>
       </Stack>
 
-      {d.assumptions.length > 0 && (
+      {data.assumptions.length > 0 && (
         <Box mt={3}>
-          <Typography fontSize={12.5} fontWeight={600} color={COLORS.muted} mb={0.5}>
+          <Typography fontSize={13} fontWeight={600} color={COLORS.muted} mb={0.5}>
             Assumptions
           </Typography>
           <Box component="ul" sx={{ m: 0, pl: 2.25, color: COLORS.muted, fontSize: 13, lineHeight: 1.6 }}>
-            {d.assumptions.map((a) => (
+            {data.assumptions.map((a) => (
               <li key={a}>{a}</li>
             ))}
           </Box>
         </Box>
       )}
+    </>
+  );
+}
+
+export default function NextMoveTab({ month, year }: { month: number; year: number }) {
+  const next = useApi(getNextMove, [month, year]);
+  const snapshot = useApi(getSnapshot, [month, year]);
+  const [shownMonth, shownYear] = next.shown;
+  return (
+    <>
+      <Sheet at={shownYear * 12 + shownMonth}>
+        <Load of={next} skeleton={<TabSkeleton />}>
+          {(data) => <Moves data={data} snapshot={snapshot} month={shownMonth} year={shownYear} />}
+        </Load>
+      </Sheet>
       <AdviceFootnote />
     </>
   );

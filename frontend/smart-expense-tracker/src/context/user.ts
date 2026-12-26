@@ -1,12 +1,8 @@
 import { createContext, useContext } from "react";
 import type { User } from "../api/types";
 
-export interface UserContextValue {
-  user: User | null;
-  setUser: (user: User) => void;
-}
-
-export const UserContext = createContext<UserContextValue>({ user: null, setUser: () => {} });
+// The signed-in user, loaded once by DashboardLayout. Null until it arrives.
+export const UserContext = createContext<User | null>(null);
 
 export const useUser = () => useContext(UserContext);
 

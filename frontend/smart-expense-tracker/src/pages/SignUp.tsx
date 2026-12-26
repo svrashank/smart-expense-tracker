@@ -1,199 +1,122 @@
-import { Input, InputLabel, FormControl, Button, InputAdornment, IconButton, Typography, Box, FormHelperText, Collapse } from '@mui/material';
-import MailOutlineIcon from '@mui/icons-material/MailOutline';
-import LockIcon from '@mui/icons-material/Lock';
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import axios from 'axios'
-import { http } from '../api/client'
-import { errorMessage } from '../api/errors'
-import Visibility from '@mui/icons-material/Visibility';
-import VisibilityOff from '@mui/icons-material/VisibilityOff';
-import AuthLayout from '../components/AuthLayout';
-import { ErrorNotice } from '../components/LoadState';
-import { authButtonSx, authFieldSx } from '../components/styles';
-import { useToast } from '../context/toast';
-import { DURATION, transition } from '../lib/motion';
-import { COLORS } from '../theme';
+import { useState, type FormEvent } from "react";
+import { Link as RouterLink, useNavigate } from "react-router-dom";
+import { Box, Button, Collapse, Stack, TextField, Typography } from "@mui/material";
+import axios from "axios";
+import { http } from "../api/client";
+import { errorMessage } from "../api/errors";
+import AuthLayout from "../components/AuthLayout";
+import { ErrorNotice } from "../components/LoadState";
+import PasswordField from "../components/PasswordField";
+import { authButtonSx } from "../components/styles";
+import { useToast } from "../context/toast";
+import { COLORS } from "../theme";
 
-function SignUp() {
-    const navigate = useNavigate()
-    const toast = useToast()
-    const [email,setEmail] = useState("")
-    const [password,setPassword] = useState("")
-    const [error, setError] = useState<string | null>(null);
-    const [confirmPassword, setConfirmPassword] = useState("")
-    const [submitting, setSubmitting] = useState(false)
-    const [showPassword,setShowPassword] = useState(false)
-    const [showConfirmPassword, setShowConfirmPassword] = useState(false)
-    const [showLoginRedirect, setShowLoginRedirect] = useState(false);
-    const HandleClickShowPassword  = () => setShowPassword((show) => !show);
-    const HandleClickShowConfirmPassword = () => setShowConfirmPassword((show) => !show)
-    function HandleEmailChange (event: React.ChangeEvent<HTMLInputElement>){
-        setEmail(event.target.value)
-    }
-    const handleConfirmPasswordChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-        setConfirmPassword(event.target.value)
-    }
-    const HandlePasswordChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-        setPassword(event.target.value)
-    }
-    const handleMouseDownPassword = (event: React.MouseEvent<HTMLButtonElement>) => {
-        event.preventDefault();
-    };
+// Mirrors PasswordField in backend/app/schemas/users.py.
+const MIN_CHARACTERS = 12;
+const MAX_BYTES = 72;
 
-    async function HandleSubmit(e: React.FormEvent<HTMLFormElement>) {
-        e.preventDefault();
-        // Mirrors PasswordField in backend/app/schemas/users.py (12 chars min, 72 bytes max).
-        setShowLoginRedirect(false);
-        if (password.length < 12) {
-            setError('Password must be at least 12 characters.');
-            return;
-        }
-        if (new TextEncoder().encode(password).length > 72) {
-            setError('That password is too long. Try a shorter one.');
-            return;
-        }
-        if (!matchPassword()){
-            setError("The passwords don't match.");
-            return;
-        }
-        const formData = { email, password };
-        setSubmitting(true)
-        try {
-            await http.post("/auth/signup", formData);
-            setError(null)
-            // The toast outlives the route change, so it greets you on the login page.
-            toast("Account created. Log in to get started.")
-            navigate('/login')
-        } catch (error) {
-                const data = axios.isAxiosError(error) ? error.response?.data : undefined;
-                if (data?.code === "USER_EXISTS") {
-                    setError(data.detail);
-                    setShowLoginRedirect(true);
-                } else {
-                    setError(errorMessage(error));
-                }
-        } finally {
-            setSubmitting(false)
-        }
+export default function SignUp() {
+  const navigate = useNavigate();
+  const toast = useToast();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [shown, setShown] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState({ open: false, message: "", exists: false });
+  const mismatch = confirm !== "" && password !== confirm;
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    const problem =
+      password.length < MIN_CHARACTERS
+        ? `Password must be at least ${MIN_CHARACTERS} characters.`
+        : new TextEncoder().encode(password).length > MAX_BYTES
+          ? "That password is too long. Try a shorter one."
+          : password !== confirm
+            ? "The passwords don't match."
+            : null;
+    if (problem) return setError({ open: true, message: problem, exists: false });
+
+    setSubmitting(true);
+    try {
+      await http.post("/auth/signup", { email, password });
+      // The toast outlives the route change, so it greets you on the login page.
+      toast("Account created. Log in to get started.");
+      navigate("/login");
+    } catch (e) {
+      const exists = axios.isAxiosError(e) && e.response?.data?.code === "USER_EXISTS";
+      setError({ open: true, message: exists ? "An account with this email already exists." : errorMessage(e), exists });
+      setSubmitting(false);
     }
-    const matchPassword = () => {
-        return Boolean(password && confirmPassword && password === confirmPassword)
-    }
+  }
 
   return (
     <AuthLayout title="Create your account" subtitle="Start keeping track of where it all goes.">
-      {/* Errors open above the fields, as on the login page. */}
-      <Collapse in={Boolean(error)}>
+      <Collapse in={error.open}>
         <Box mb={2.5}>
           <ErrorNotice
             message={
-              showLoginRedirect ? (
-                <>
-                  An account with this email already exists.{" "}
-                  <Box
-                    component="span"
-                    onClick={() => navigate('/login')}
-                    sx={{ cursor: 'pointer', textDecoration: 'underline', fontWeight: 600, transition: transition('opacity', DURATION.instant), '&:hover': { opacity: 0.75 } }}
-                  >
+              <>
+                {error.message}{" "}
+                {error.exists && (
+                  <Box component={RouterLink} to="/login" sx={{ color: "inherit", textDecoration: "underline", textUnderlineOffset: "3px" }}>
                     Log in instead
                   </Box>
-                </>
-              ) : (
-                error
-              )
+                )}
+              </>
             }
           />
         </Box>
       </Collapse>
-      <form onSubmit={HandleSubmit}>
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-          <FormControl fullWidth variant="standard" sx={authFieldSx}>
-            <InputLabel htmlFor="email-input">Email address</InputLabel>
-            <Input
-              id="email-input"
-              startAdornment={
-                <InputAdornment position="start">
-                  <MailOutlineIcon />
-                </InputAdornment>
-              }
-              onChange={HandleEmailChange}
-            />
-          </FormControl>
-
-          <FormControl fullWidth variant="standard" sx={authFieldSx}>
-            <InputLabel htmlFor="password-input">Password</InputLabel>
-            <Input
-              id="password-input"
-              type={showPassword ? "text" : "password"}
-              startAdornment={
-                <InputAdornment position="start">
-                  <LockIcon />
-                </InputAdornment>
-              }
-              endAdornment={
-                <IconButton
-                  aria-label={showPassword ? 'hide the password' : 'display the password'}
-                  onClick={HandleClickShowPassword}
-                  onMouseDown={handleMouseDownPassword}
-                  edge="end"
-                >
-                  {showPassword ? <Visibility /> : <VisibilityOff />}
-                </IconButton>
-              }
-              onChange={HandlePasswordChange}
-            />
-            <FormHelperText>At least 12 characters</FormHelperText>
-          </FormControl>
-
-          <FormControl fullWidth variant="standard" sx={authFieldSx}>
-            <InputLabel htmlFor="confirm-password-input">Confirm password</InputLabel>
-            <Input
-              id="confirm-password-input"
-              type={showConfirmPassword ? "text" : "password"}
-              startAdornment={
-                <InputAdornment position="start">
-                  <LockIcon sx={{ color: matchPassword() ? COLORS.accent : COLORS.negative }} />
-                </InputAdornment>
-              }
-              endAdornment={
-                <IconButton
-                  aria-label={showConfirmPassword ? 'hide the password' : 'display the password'}
-                  onClick={HandleClickShowConfirmPassword}
-                  onMouseDown={handleMouseDownPassword}
-                  edge="end"
-                >
-                  {showConfirmPassword ? <Visibility /> : <VisibilityOff />}
-                </IconButton>
-              }
-              onChange={handleConfirmPasswordChange}
-            />
-          </FormControl>
-
+      <form onSubmit={handleSubmit}>
+        <Stack spacing={2.5}>
+          <TextField
+            label="Email address"
+            type="email"
+            autoComplete="username"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+            fullWidth
+          />
+          <PasswordField
+            label="Password"
+            shown={shown}
+            onToggle={() => setShown((s) => !s)}
+            autoComplete="new-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            helperText={`At least ${MIN_CHARACTERS} characters.`}
+            required
+            fullWidth
+          />
+          <PasswordField
+            label="Confirm password"
+            shown={shown}
+            autoComplete="new-password"
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+            error={mismatch}
+            // Always a line of text, so the button below doesn't jump.
+            helperText={mismatch ? "Doesn't match yet." : "The same one again."}
+            required
+            fullWidth
+          />
           <Button
+            type="submit"
             fullWidth
             variant="contained"
-            type="submit"
-            disabled={submitting || !email || !password || !confirmPassword || !matchPassword()}
+            disabled={submitting || !email || !password || password !== confirm}
             sx={authButtonSx}
           >
-            {submitting ? 'Creating account…' : 'Sign up'}
+            {submitting ? "Creating account…" : "Sign up"}
           </Button>
-
-
-          <Typography align="center" variant="body2" color={COLORS.muted}>
-            Already have an account?{' '}
-            <Box
-              component="span"
-              onClick={() => navigate('/login')}
-              sx={{ color: COLORS.accent, fontWeight: 600, cursor: 'pointer', transition: transition('opacity', DURATION.instant), '&:hover': { opacity: 0.75 } }}
-            >
-              Log in
-            </Box>
+          <Typography align="center" fontSize={14} color={COLORS.muted}>
+            Already have an account? <RouterLink to="/login">Log in</RouterLink>
           </Typography>
-        </Box>
+        </Stack>
       </form>
     </AuthLayout>
   );
 }
-export default SignUp

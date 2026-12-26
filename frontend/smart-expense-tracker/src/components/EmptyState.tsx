@@ -1,7 +1,8 @@
 import { type ReactNode } from "react";
 import { Box, Stack, Typography } from "@mui/material";
-import { COLORS, FONT_SERIF } from "../theme";
+import { COLORS } from "../theme";
 
+// Nothing here yet: say what belongs here and offer the way to add it.
 export default function EmptyState({
   icon,
   title,
@@ -14,30 +15,13 @@ export default function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <Stack className="cs-fade" alignItems="center" textAlign="center" py={6} px={2} gap={1}>
-      {icon && (
-        <Box
-          sx={{
-            width: 48,
-            height: 48,
-            borderRadius: "50%",
-            background: COLORS.bg,
-            border: `1px solid ${COLORS.border}`,
-            display: "grid",
-            placeItems: "center",
-            color: COLORS.muted,
-            mb: 1,
-            "& svg": { fontSize: 22 },
-          }}
-        >
-          {icon}
-        </Box>
-      )}
-      <Typography fontFamily={FONT_SERIF} fontSize={18} fontWeight={500} color={COLORS.ink}>
+    <Stack alignItems="center" textAlign="center" py={6} px={2} gap={0.75}>
+      {icon && <Box sx={{ color: COLORS.faint, lineHeight: 0, mb: 1, "& svg": { fontSize: 24 } }}>{icon}</Box>}
+      <Typography fontSize={16} fontWeight={600} color={COLORS.ink}>
         {title}
       </Typography>
       {body && (
-        <Typography variant="body2" color={COLORS.muted} maxWidth={380}>
+        <Typography fontSize={14} color={COLORS.muted} maxWidth={400}>
           {body}
         </Typography>
       )}

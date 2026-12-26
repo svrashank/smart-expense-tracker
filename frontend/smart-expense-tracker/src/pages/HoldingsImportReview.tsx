@@ -1,34 +1,38 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Box, Button, Checkbox, Skeleton, Stack, Tooltip, Typography } from "@mui/material";
 import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
+import Stat from "../components/Stat";
 import ConfirmDialog from "../components/ConfirmDialog";
 import CategoryDot from "../components/CategoryDot";
 import { ErrorNotice } from "../components/LoadState";
-import { SkeletonRows } from "../components/Skeletons";
-import { AnimatedNumber, Reveal } from "../components/motion";
+import { SkeletonRows, SkeletonStat } from "../components/Skeletons";
+import { Sheet } from "../components/motion";
 import ImportSteps from "../components/import/ImportSteps";
 import DoneState from "../components/import/DoneState";
-import Badge, { type BadgeTone } from "../components/import/Badge";
-import { plural } from "../components/import/labels";
+import Badge, { type BadgeTone } from "../components/Badge";
+import { listOf, plural } from "../components/import/labels";
 import { commitHoldingImport, discardHoldingImport, getHoldingImport, listImportSources, updateHoldingImportRow } from "../api";
 import { errorMessage } from "../api/errors";
 import type { HoldingImport, HoldingImportMatch, HoldingImportRow } from "../api/types";
-import { useApi } from "../hooks/useApi";
+import { combine, useApi } from "../hooks/useApi";
 import { useToast } from "../context/toast";
 import { ASSET_CLASSES } from "../lib/categories";
 import { formatDate, formatINR, formatRupees } from "../lib/format";
-import { DURATION, transition } from "../lib/motion";
-import { COLORS, FONT_MONO } from "../theme";
+import { transition } from "../lib/motion";
+import { refreshData } from "../lib/queryClient";
+import { COLORS } from "../theme";
 
 const COLUMNS = { xs: "34px minmax(0, 1fr) auto", md: "40px minmax(0, 1fr) 132px 150px 128px" };
 const wide = { display: { xs: "none", md: "flex" } };
 const units = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 3 });
 const classMeta = new Map(ASSET_CLASSES.map((a) => [a.type, a]));
+const statsGrid = { display: "grid", gap: { xs: 2.5, md: 3 }, gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "repeat(4, minmax(0, 1fr))" } } as const;
+const formatCount = (n: number) => String(Math.round(n));
 
 const MATCH: Record<HoldingImportMatch, { label: string; tone: BadgeTone; tip: string }> = {
-  new: { label: "New", tone: "accent", tip: "Not in Centsible yet. It will be added." },
+  new: { label: "New", tone: "neutral", tip: "Not in Centsible yet. It will be added." },
   update: { label: "Updated", tone: "neutral", tip: "Already in Centsible. Units or price changed since you last updated it." },
   unchanged: { label: "Unchanged", tone: "muted", tip: "Same units and price as in Centsible. Nothing to do." },
   missing: { label: "Not in file", tone: "warning", tip: "Came from an earlier statement but isn't in this one, so it may have been sold. Tick it to remove it." },
@@ -49,19 +53,6 @@ function counts(rows: HoldingImportRow[]) {
   };
 }
 
-function Summary({ value, label, tone }: { value: number; label: string; tone?: string }) {
-  return (
-    <Box>
-      <Typography fontSize={{ xs: 22, md: 26 }} fontWeight={600} color={tone ?? COLORS.ink} lineHeight={1.15}>
-        <AnimatedNumber value={value} />
-      </Typography>
-      <Typography fontSize={13} color={COLORS.muted} mt={0.25}>
-        {label}
-      </Typography>
-    </Box>
-  );
-}
-
 function HoldingRow({ row, onToggle }: { row: HoldingImportRow; onToggle: (row: HoldingImportRow) => void }) {
   const meta = classMeta.get(row.asset_class);
   const match = MATCH[row.match];
@@ -74,7 +65,7 @@ function HoldingRow({ row, onToggle }: { row: HoldingImportRow; onToggle: (row: 
       : missing
         ? `${units.format(row.previous_units ?? 0)} → 0`
         : `${units.format(row.units)} u`;
-  const dim = { opacity: row.match === "unchanged" || (!row.include && !missing) ? 0.6 : 1, transition: transition("opacity", DURATION.fast) };
+  const dim = { opacity: row.match === "unchanged" || (!row.include && !missing) ? 0.6 : 1, transition: transition("opacity") };
 
   return (
     <Box
@@ -94,7 +85,7 @@ function HoldingRow({ row, onToggle }: { row: HoldingImportRow; onToggle: (row: 
     >
       <Box role="cell">
         {row.match === "unchanged" ? (
-          <Box sx={{ width: 34, textAlign: "center", color: COLORS.faint }}>—</Box>
+          <Box sx={{ width: 34, textAlign: "center", color: COLORS.muted }}>—</Box>
         ) : (
           <Checkbox
             size="small"
@@ -107,7 +98,7 @@ function HoldingRow({ row, onToggle }: { row: HoldingImportRow; onToggle: (row: 
       </Box>
       <Box role="cell" minWidth={0} sx={dim}>
         <Stack direction="row" alignItems="center" gap={1} minWidth={0}>
-          <Typography fontSize={14.5} fontWeight={600} color={COLORS.ink} noWrap>
+          <Typography fontSize={14} fontWeight={600} color={COLORS.ink} noWrap>
             {row.name}
           </Typography>
           <Badge tone={match.tone} tip={match.tip}>
@@ -118,34 +109,34 @@ function HoldingRow({ row, onToggle }: { row: HoldingImportRow; onToggle: (row: 
           <Box sx={{ display: { md: "none" }, flexShrink: 0 }}>
             <CategoryDot color={meta?.color} />
           </Box>
-          <Typography fontSize={12.5} color={COLORS.muted} noWrap>
+          <Typography fontSize={13} color={COLORS.muted} noWrap>
             {detail || "—"}
           </Typography>
         </Stack>
-        <Typography fontFamily={FONT_MONO} fontSize={11.5} color={COLORS.faint} noWrap sx={{ display: { md: "none" } }}>
+        <Typography fontSize={12} color={COLORS.muted} noWrap sx={{ display: { md: "none" } }}>
           {unitText}
         </Typography>
       </Box>
       <Stack role="cell" direction="row" alignItems="center" gap={0.75} sx={{ ...wide, ...dim }}>
         <CategoryDot color={meta?.color} size={8} />
-        <Typography fontSize={13.5} color={COLORS.ink}>
+        <Typography fontSize={14} color={COLORS.ink}>
           {meta?.label ?? "Other"}
         </Typography>
       </Stack>
-      <Typography role="cell" fontFamily={FONT_MONO} fontSize={13} color={row.match === "update" ? COLORS.ink : COLORS.muted} sx={{ ...wide, ...dim, justifyContent: "flex-end", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
+      <Typography role="cell" fontSize={13} color={row.match === "update" ? COLORS.ink : COLORS.muted} sx={{ ...wide, ...dim, justifyContent: "flex-end", whiteSpace: "nowrap" }}>
         {unitText}
       </Typography>
       <Box role="cell" textAlign="right" sx={dim}>
         {missing ? (
-          <Typography fontSize={13.5} fontWeight={600} color={row.include ? COLORS.negative : COLORS.warning}>
+          <Typography fontSize={14} fontWeight={600} color={row.include ? COLORS.negative : COLORS.warning}>
             {row.include ? "Will be removed" : "Remove?"}
           </Typography>
         ) : (
           <>
-            <Typography fontFamily={FONT_MONO} fontSize={14} fontWeight={600} color={COLORS.ink} sx={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
+            <Typography fontSize={14} fontWeight={600} color={COLORS.ink} sx={{ whiteSpace: "nowrap" }}>
               {formatRupees(value)}
             </Typography>
-            <Typography fontFamily={FONT_MONO} fontSize={11.5} color={COLORS.faint} sx={{ whiteSpace: "nowrap" }}>
+            <Typography fontSize={12} color={COLORS.muted} sx={{ whiteSpace: "nowrap" }}>
               @ {formatINR(row.current_price)}
             </Typography>
           </>
@@ -155,10 +146,18 @@ function HoldingRow({ row, onToggle }: { row: HoldingImportRow; onToggle: (row: 
   );
 }
 
-function Review({ found, sourceName, onCommitted }: { found: HoldingImport; sourceName: string; onCommitted: () => void }) {
+function Review({
+  found,
+  sourceName,
+  editRow,
+}: {
+  found: HoldingImport;
+  sourceName: string;
+  editRow: (id: number, change: Partial<HoldingImportRow>) => void;
+}) {
   const toast = useToast();
   const navigate = useNavigate();
-  const [rows, setRows] = useState(found.rows);
+  const { rows } = found;
   const [applying, setApplying] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
   const c = counts(rows);
@@ -166,12 +165,11 @@ function Review({ found, sourceName, onCommitted }: { found: HoldingImport; sour
 
   async function toggle(row: HoldingImportRow) {
     const include = !row.include;
-    setRows((rs) => rs.map((r) => (r.id === row.id ? { ...r, include } : r)));
+    editRow(row.id, { include });
     try {
       await updateHoldingImportRow(found.id, row.id, include);
-      toast(row.match === "missing" ? (include ? `${row.name} will be removed` : `${row.name} stays`) : include ? `${row.name} will be applied` : `${row.name} skipped`);
     } catch (e) {
-      setRows((rs) => rs.map((r) => (r.id === row.id ? { ...r, include: !include } : r)));
+      editRow(row.id, { include: !include });
       toast(errorMessage(e), { tone: "error" });
     }
   }
@@ -179,9 +177,8 @@ function Review({ found, sourceName, onCommitted }: { found: HoldingImport; sour
   async function apply() {
     setApplying(true);
     try {
-      const result = await commitHoldingImport(found.id);
-      toast(`Portfolio updated. ${plural(result.created + result.updated + result.removed, "change")} applied.`);
-      onCommitted();
+      await commitHoldingImport(found.id);
+      refreshData();
     } catch (e) {
       toast(errorMessage(e), { tone: "error" });
       setApplying(false);
@@ -195,7 +192,7 @@ function Review({ found, sourceName, onCommitted }: { found: HoldingImport; sour
         subtitle={
           <>
             {sourceName} ·{" "}
-            <Box component="span" fontFamily={FONT_MONO} fontSize={12.5} sx={{ overflowWrap: "anywhere" }}>
+            <Box component="span" sx={{ overflowWrap: "anywhere" }}>
               {found.file_name}
             </Box>
             {found.statement_date && ` · as of ${formatDate(found.statement_date, { year: true })}`}
@@ -216,45 +213,41 @@ function Review({ found, sourceName, onCommitted }: { found: HoldingImport; sour
           </>
         }
       />
-      <Reveal index={0} sx={{ mb: 3 }}>
+      <Box sx={{ mb: 3 }}>
         <ImportSteps step={3} />
-      </Reveal>
-      <Reveal index={1} sx={{ mb: 3 }}>
-        <Panel>
-          <Box sx={{ display: "grid", gap: { xs: 2.5, md: 3 }, gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "repeat(4, minmax(0, 1fr))" } }}>
-            <Summary value={c.new} label="new" tone={c.new ? COLORS.accent : undefined} />
-            <Summary value={c.update} label="updated" />
-            <Summary value={c.unchanged} label="unchanged" />
-            <Summary value={c.missing} label="no longer in statement" tone={c.missing ? COLORS.warning : undefined} />
+      </Box>
+      <Panel sx={{ mb: 3 }}>
+        <Box sx={statsGrid}>
+          <Stat label="New" value={c.new} format={formatCount} />
+          <Stat label="Updated" value={c.update} format={formatCount} />
+          <Stat label="Unchanged" value={c.unchanged} format={formatCount} />
+          <Stat label="No longer in the statement" value={c.missing} format={formatCount} valueColor={c.missing ? COLORS.warning : COLORS.ink} />
+        </Box>
+        <Typography fontSize={14} color={COLORS.muted} mt={2.5} pt={2} sx={{ borderTop: `1px solid ${COLORS.border}` }}>
+          Matched to your holdings by ISIN, then by name. Prices are as of the statement date. Holdings you added by hand stay as they are unless they appear here.
+        </Typography>
+      </Panel>
+      <Panel title="Holdings in this statement" subtitle="Untick anything you don't want to change.">
+        <Box role="table" aria-label="Holdings in this statement" sx={{ mx: { xs: -2.5, md: -3 }, mb: { xs: -2.5, md: -3 } }}>
+          <Box
+            role="row"
+            sx={{ display: { xs: "none", md: "grid" }, gridTemplateColumns: COLUMNS.md, columnGap: 2, alignItems: "center", pl: 2.25, pr: 3, pb: 1.25, borderBottom: `1px solid ${COLORS.border}`, color: COLORS.muted, fontSize: 13, fontWeight: 500 }}
+          >
+            <span />
+            <span role="columnheader">Holding</span>
+            <span role="columnheader">Asset class</span>
+            <span role="columnheader" style={{ textAlign: "right" }}>
+              Units
+            </span>
+            <span role="columnheader" style={{ textAlign: "right" }}>
+              Value
+            </span>
           </Box>
-          <Typography fontSize={13.5} color={COLORS.muted} mt={2.5} pt={2} sx={{ borderTop: `1px solid ${COLORS.border}` }}>
-            Matched to your holdings by ISIN, then by name. Prices are as of the statement date. Holdings you added by hand stay as they are unless they appear here.
-          </Typography>
-        </Panel>
-      </Reveal>
-      <Reveal index={2}>
-        <Panel title="Holdings in this statement" subtitle="Untick anything you don't want to change.">
-          <Box role="table" aria-label="Holdings in this statement" sx={{ mx: { xs: -2.5, md: -3 }, mb: { xs: -2.5, md: -3 } }}>
-            <Box
-              role="row"
-              sx={{ display: { xs: "none", md: "grid" }, gridTemplateColumns: COLUMNS.md, columnGap: 2, alignItems: "center", pl: 2.25, pr: 3, pb: 1.25, borderBottom: `1px solid ${COLORS.border}`, color: COLORS.muted, fontSize: 12.5, fontWeight: 500 }}
-            >
-              <span />
-              <span role="columnheader">Holding</span>
-              <span role="columnheader">Asset class</span>
-              <span role="columnheader" style={{ textAlign: "right" }}>
-                Units
-              </span>
-              <span role="columnheader" style={{ textAlign: "right" }}>
-                Value
-              </span>
-            </Box>
-            {rows.map((row) => (
-              <HoldingRow key={row.id} row={row} onToggle={toggle} />
-            ))}
-          </Box>
-        </Panel>
-      </Reveal>
+          {rows.map((row) => (
+            <HoldingRow key={row.id} row={row} onToggle={toggle} />
+          ))}
+        </Box>
+      </Panel>
       <ConfirmDialog
         open={discardOpen}
         title="Discard this statement?"
@@ -271,70 +264,83 @@ function Review({ found, sourceName, onCommitted }: { found: HoldingImport; sour
   );
 }
 
+function Done({ found, sourceName }: { found: HoldingImport; sourceName: string }) {
+  const navigate = useNavigate();
+  const c = counts(found.rows);
+  const parts = [c.created > 0 && `${plural(c.created, "holding")} added`, c.updated > 0 && `${c.updated} updated`, c.removed > 0 && `${c.removed} removed`].filter((p) => p !== false);
+  return (
+    <>
+      <PageHeader title="Portfolio updated" subtitle={`${sourceName} · ${found.file_name}`} />
+      <Box sx={{ mb: 3 }}>
+        <ImportSteps step={4} />
+      </Box>
+      <DoneState
+        title="Your portfolio is up to date"
+        body={`${parts.length ? listOf(parts) : "Nothing needed changing"}. Prices are as of ${found.statement_date ? formatDate(found.statement_date, { year: true }) : "the statement date"}.`}
+        actions={
+          <>
+            <Button variant="contained" onClick={() => navigate("/investments?tab=holdings")}>
+              View investments
+            </Button>
+            <Button onClick={() => navigate("/import?kind=investment")}>Import another</Button>
+          </>
+        }
+      />
+    </>
+  );
+}
+
+function ReviewSkeleton() {
+  return (
+    <>
+      <PageHeader title="Review investment statement" subtitle={<Skeleton variant="rounded" width={300} height={14} component="span" sx={{ display: "inline-block" }} />} />
+      <Box sx={{ mb: 3 }}>
+        <ImportSteps step={3} />
+      </Box>
+      <Panel sx={{ mb: 3 }}>
+        <Box sx={statsGrid}>
+          {Array.from({ length: 4 }, (_, i) => (
+            <SkeletonStat key={i} />
+          ))}
+        </Box>
+      </Panel>
+      <Panel title="Holdings in this statement">
+        <SkeletonRows rows={6} />
+      </Panel>
+    </>
+  );
+}
+
 export default function HoldingsImportReview() {
   const { id } = useParams();
-  const navigate = useNavigate();
-  const found = useApi(() => getHoldingImport(Number(id)), [id]);
-  const sources = useApi(listImportSources, []);
-  const sourceName = useMemo(() => sources.data?.find((s) => s.id === found.data?.source_id)?.name ?? "Investment statement", [sources.data, found.data]);
+  const statement = useApi(getHoldingImport, [Number(id)]);
+  const page = combine({ found: statement, sources: useApi(listImportSources, []) });
 
-  if (!found.data) {
-    if (found.error)
-      return (
-        <>
-          <PageHeader title="Review investment statement" />
-          <ErrorNotice message={found.error} onRetry={found.reload} />
-        </>
-      );
+  if (!page.data) {
+    if (!page.error) return <ReviewSkeleton />;
     return (
       <>
-        <PageHeader title="Review investment statement" subtitle={<Skeleton variant="rounded" width={300} height={14} component="span" sx={{ display: "inline-block" }} />} />
-        <Skeleton variant="rounded" width={320} height={20} sx={{ mb: 3 }} />
-        <Panel sx={{ mb: 3 }}>
-          <Box sx={{ display: "grid", gap: 3, gridTemplateColumns: { xs: "repeat(2, 1fr)", md: "repeat(4, 1fr)" } }}>
-            {Array.from({ length: 4 }, (_, i) => (
-              <Box key={i}>
-                <Skeleton variant="rounded" width={48} height={26} />
-                <Skeleton variant="rounded" width={90} height={12} sx={{ mt: 1 }} />
-              </Box>
-            ))}
-          </Box>
-        </Panel>
-        <Panel title="Holdings in this statement">
-          <SkeletonRows rows={6} />
-        </Panel>
+        <PageHeader title="Review investment statement" />
+        <ErrorNotice message={page.error} onRetry={page.reload} />
       </>
     );
   }
 
-  const data = found.data;
-  if (data.status === "committed") {
-    const c = counts(data.rows);
-    const parts = [c.created && `${plural(c.created, "holding")} added`, c.updated && `${c.updated} updated`, c.removed && `${c.removed} removed`].filter(Boolean) as string[];
-    const sentence = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}.` : parts.length ? `${parts[0]}.` : "Nothing needed changing.";
-    return (
-      <>
-        <PageHeader title="Portfolio updated" subtitle={`${sourceName} · ${data.file_name}`} />
-        <Reveal index={0} sx={{ mb: 3 }}>
-          <ImportSteps step={4} />
-        </Reveal>
-        <Reveal index={1}>
-          <DoneState
-            title="Your portfolio is up to date"
-            body={`${sentence} Prices are as of ${data.statement_date ? formatDate(data.statement_date, { year: true }) : "the statement date"}.`}
-            actions={
-              <>
-                <Button variant="contained" onClick={() => navigate("/investments?tab=holdings")}>
-                  View investments
-                </Button>
-                <Button onClick={() => navigate("/import?kind=investment")}>Import another</Button>
-              </>
-            }
-          />
-        </Reveal>
-      </>
-    );
-  }
+  const { found, sources } = page.data;
+  const sourceName = sources.find((s) => s.id === found.source_id)?.name ?? "Investment statement";
+  const done = found.status === "committed";
 
-  return <Review key={data.id} found={data} sourceName={sourceName} onCommitted={found.reload} />;
+  return (
+    <Sheet at={done ? 1 : 0}>
+      {done ? (
+        <Done found={found} sourceName={sourceName} />
+      ) : (
+        <Review
+          found={found}
+          sourceName={sourceName}
+          editRow={(rowId, change) => statement.edit((f) => ({ ...f, rows: f.rows.map((r) => (r.id === rowId ? { ...r, ...change } : r)) }))}
+        />
+      )}
+    </Sheet>
+  );
 }

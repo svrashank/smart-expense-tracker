@@ -4,22 +4,26 @@ import { Box, Button, InputAdornment, ListSubheader, Menu, MenuItem, Skeleton, S
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import CheckCircleOutlineRoundedIcon from "@mui/icons-material/CheckCircleOutlineRounded";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
-import ErrorOutlineRoundedIcon from "@mui/icons-material/ErrorOutlineRounded";
+import WarningAmberRoundedIcon from "@mui/icons-material/WarningAmberRounded";
 import CheckRoundedIcon from "@mui/icons-material/CheckRounded";
+import type { SvgIconComponent } from "@mui/icons-material";
 import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
+import Segmented from "../components/Segmented";
+import Stat from "../components/Stat";
 import ConfirmDialog from "../components/ConfirmDialog";
 import CategoryDot from "../components/CategoryDot";
 import { ErrorNotice } from "../components/LoadState";
-import { SkeletonRows } from "../components/Skeletons";
-import { AnimatedNumber, Reveal } from "../components/motion";
+import { SkeletonRows, SkeletonStat } from "../components/Skeletons";
+import { Sheet } from "../components/motion";
+import { linkButtonSx, menuHeadingSx } from "../components/styles";
 import ImportSteps from "../components/import/ImportSteps";
 import DoneState from "../components/import/DoneState";
 import ReviewRows, { type RowCallbacks } from "../components/import/ReviewRows";
 import BulkBar from "../components/import/BulkBar";
 import ApplyPrompt from "../components/import/ApplyPrompt";
 import ColumnMapper from "../components/import/ColumnMapper";
-import { formatPeriod, plural } from "../components/import/labels";
+import { formatPeriod, listOf, plural } from "../components/import/labels";
 import {
   commitImport,
   createRule,
@@ -34,12 +38,14 @@ import {
 } from "../api";
 import { errorMessage } from "../api/errors";
 import type { Category, ImportBatch, ImportCounts, ImportRow, ImportRowsUpdate, TransactionType } from "../api/types";
-import { useApi } from "../hooks/useApi";
+import { combine, useApi } from "../hooks/useApi";
+import { useReducedMotion } from "../hooks/useReducedMotion";
 import { useToast } from "../context/toast";
 import { categoryColors } from "../lib/categories";
 import { formatDate, formatRupees, parseDateKey, toDateKey } from "../lib/format";
 import { DURATION, transition } from "../lib/motion";
-import { COLORS, FONT_MONO } from "../theme";
+import { refreshData } from "../lib/queryClient";
+import { COLORS } from "../theme";
 
 const PAGE = 50;
 
@@ -53,6 +59,21 @@ const FILTERS: { key: Filter; label: string; test: (r: ImportRow) => boolean }[]
   { key: "skipped", label: "Skipped", test: (r) => !r.include },
 ];
 
+const statsGrid = {
+  display: "grid",
+  gap: { xs: 2.5, md: 3 },
+  gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", sm: "repeat(3, minmax(0, 1fr))", md: "repeat(5, minmax(0, 1fr))" },
+} as const;
+
+const formatCount = (n: number) => Math.round(n).toLocaleString("en-IN");
+
+// The batch and its rows, together: mapping the columns, importing and undoing all
+// change both at once.
+async function loadReview(id: number) {
+  const [batch, rows] = await Promise.all([getImport(id), listImportRows(id)]);
+  return { batch, rows };
+}
+
 function countRows(rows: ImportRow[]): ImportCounts {
   return {
     total: rows.length,
@@ -63,14 +84,28 @@ function countRows(rows: ImportRow[]): ImportCounts {
   };
 }
 
-// What the server will do with an update, applied locally first so the table
-// responds instantly. The server's reply then replaces these rows.
+// What the server will do with an update, applied here first so the table responds
+// at once. The server's reply then replaces these rows.
 function applyLocal(row: ImportRow, update: Omit<ImportRowsUpdate, "row_ids">, category: Category | undefined): ImportRow {
   let next = row;
   if (category && category.type === row.type) next = { ...next, category_id: category.id, category_source: "manual", confidence: null, reason: "You picked this." };
   if (update.description) next = { ...next, description: update.description.trim() };
   if (update.include !== undefined) next = { ...next, include: update.include };
   return next;
+}
+
+// The days the duplicates fall in, 3 either side: enough to find what they match.
+function duplicateWindow(batch: ImportBatch, rows: ImportRow[]) {
+  const dates = rows
+    .filter((r) => r.duplicate_of !== null)
+    .map((r) => r.date)
+    .sort();
+  if (dates.length === 0) return null;
+  const shift = (key: string, days: number) => {
+    const d = parseDateKey(key);
+    return toDateKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() + days));
+  };
+  return { account_id: batch.account_id ?? undefined, date_from: shift(dates[0], -3), date_to: shift(dates[dates.length - 1], 3) };
 }
 
 interface Finished {
@@ -81,106 +116,61 @@ interface Finished {
   rules: number;
 }
 
-// ---------------- Summary ----------------
+// ---------------- Checks under the summary ----------------
 
-function SummaryStat({ value, label, tone, active, onClick }: { value: number; label: string; tone?: "warning" | "accent"; active?: boolean; onClick?: () => void }) {
-  const color = tone === "warning" ? COLORS.warning : tone === "accent" ? COLORS.accent : COLORS.ink;
-  const content = (
-    <>
-      <Typography fontSize={{ xs: 22, md: 26 }} fontWeight={600} color={color} lineHeight={1.15} sx={{ letterSpacing: "-0.01em" }}>
-        <AnimatedNumber value={value} format={(n) => Math.round(n).toLocaleString("en-IN")} />
-      </Typography>
-      <Typography fontSize={13} color={COLORS.muted} mt={0.25}>
-        {label}
-      </Typography>
-    </>
-  );
-  if (!onClick) return <Box py={0.5}>{content}</Box>;
+function CheckLine({ icon: Icon, color, children }: { icon: SvgIconComponent; color: string; children: ReactNode }) {
   return (
-    <Box
-      component="button"
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      sx={{
-        textAlign: "left",
-        border: "none",
-        background: "none",
-        fontFamily: "inherit",
-        cursor: "pointer",
-        p: 0,
-        py: 0.5,
-        borderBottom: `2px solid ${active ? COLORS.accent : "transparent"}`,
-        transition: transition("border-color", DURATION.instant),
-        "&:hover": { borderBottomColor: active ? COLORS.accent : COLORS.border },
-        "&:focus-visible": { outline: `2px solid ${COLORS.accent}`, outlineOffset: 2 },
-      }}
-    >
-      {content}
-    </Box>
+    <Stack direction="row" gap={1} alignItems="flex-start" color={COLORS.ink} fontSize={14}>
+      <Icon aria-hidden sx={{ fontSize: 18, color, mt: "1.5px" }} />
+      <Box>{children}</Box>
+    </Stack>
   );
 }
 
 function Reconciliation({ batch }: { batch: ImportBatch }) {
-  const line = (icon: ReactNode, color: string, text: ReactNode) => (
-    <Stack direction="row" gap={1} alignItems="flex-start" sx={{ color, fontSize: 13.5, lineHeight: 1.5 }}>
-      <Box sx={{ mt: "1px", display: "flex" }}>{icon}</Box>
-      <Box>{text}</Box>
-    </Stack>
-  );
   if (batch.reconciled === null) {
-    return line(<InfoOutlinedIcon sx={{ fontSize: 17 }} />, COLORS.muted, "This file has no running balance, so the totals can't be checked against the bank. Glance over the rows before importing.");
-  }
-  const range = (
-    <Box component="span" fontFamily={FONT_MONO} fontSize={12.5} color={COLORS.muted} sx={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
-      ({formatRupees(batch.opening_balance ?? 0)} → {formatRupees(batch.closing_balance ?? 0)})
-    </Box>
-  );
-  if (batch.reconciled) {
-    return line(
-      <CheckCircleOutlineRoundedIcon sx={{ fontSize: 17 }} />,
-      COLORS.accent,
-      <>
-        <Box component="span" fontWeight={600}>
-          Balances match the statement
-        </Box>{" "}
-        {range}
-      </>
+    return (
+      <CheckLine icon={InfoOutlinedIcon} color={COLORS.muted}>
+        This file has no running balance, so the totals can't be checked against the bank. Glance over the rows before importing.
+      </CheckLine>
     );
   }
+  const range = `${formatRupees(batch.opening_balance ?? 0)} → ${formatRupees(batch.closing_balance ?? 0)}`;
+  if (!batch.reconciled) {
+    return <ErrorNotice message={`Balances don't add up (${range}). Some rows may not have been read correctly. Check the file, or download it again, before importing.`} />;
+  }
   return (
-    <Box sx={{ borderLeft: `3px solid ${COLORS.negative}`, background: COLORS.negativeSoft, px: 1.5, py: 1 }}>
-      {line(
-        <ErrorOutlineRoundedIcon sx={{ fontSize: 17 }} />,
-        COLORS.negative,
-        <>
-          <Box component="span" fontWeight={600}>
-            Balances don't add up {range}.
-          </Box>{" "}
-          Some rows may not have been read correctly. Check the file, or download it again, before importing.
-        </>
-      )}
-    </Box>
+    <CheckLine icon={CheckCircleOutlineRoundedIcon} color={COLORS.positive}>
+      Balances match the statement{" "}
+      <Box component="span" color={COLORS.muted} sx={{ whiteSpace: "nowrap" }}>
+        ({range})
+      </Box>
+    </CheckLine>
   );
 }
 
 // ---------------- Review (status "ready") ----------------
 
-function Review({ batch, subtitle, onCommitted }: { batch: ImportBatch; subtitle: ReactNode; onCommitted: (finished: Finished) => void }) {
+function Review({
+  batch,
+  rows,
+  categories,
+  editRows,
+  subtitle,
+  onDiscard,
+  onCommitted,
+}: {
+  batch: ImportBatch;
+  rows: ImportRow[];
+  categories: Category[];
+  editRows: (change: (rows: ImportRow[]) => ImportRow[]) => void;
+  subtitle: ReactNode;
+  onDiscard: () => void;
+  onCommitted: (finished: Finished) => void;
+}) {
   const toast = useToast();
-  const navigate = useNavigate();
-  const rowsApi = useApi(() => listImportRows(batch.id), [batch.id]);
-  const categoriesApi = useApi(listCategories, []);
-
-  // Local copy of the rows, edited optimistically; refreshed whenever the server
-  // list is (re)loaded.
-  const [rows, setRows] = useState<ImportRow[] | null>(null);
-  const [synced, setSynced] = useState<ImportRow[] | undefined>(undefined);
-  if (rowsApi.data !== synced) {
-    setSynced(rowsApi.data);
-    if (rowsApi.data) setRows(rowsApi.data);
-  }
-  const rowsRef = useRef<ImportRow[] | null>(rows);
+  const reduced = useReducedMotion();
+  const rowsRef = useRef(rows);
   rowsRef.current = rows;
 
   const [filter, setFilter] = useState<Filter>("all");
@@ -192,37 +182,39 @@ function Review({ batch, subtitle, onCommitted }: { batch: ImportBatch; subtitle
   const [rulesCreated, setRulesCreated] = useState(0);
   const [busy, setBusy] = useState(false);
   const [committing, setCommitting] = useState(false);
-  const [discardOpen, setDiscardOpen] = useState(false);
   const tableTop = useRef<HTMLDivElement>(null);
 
-  const categories = useMemo(() => categoriesApi.data ?? [], [categoriesApi.data]);
   const categoryById = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
   const colors = useMemo(() => categoryColors(categories), [categories]);
 
   // Existing transactions the duplicates match, for the badge tooltips.
-  // Only the window the duplicates fall in (±3 days), paged 100 at a time.
-  const duplicateDates = useMemo(() => (rowsApi.data ?? []).filter((r) => r.duplicate_of !== null).map((r) => r.date).sort(), [rowsApi.data]);
-  const firstDuplicate = duplicateDates[0];
-  const lastDuplicate = duplicateDates[duplicateDates.length - 1];
-  const shiftDays = (key: string, days: number) => toDateKey(new Date(parseDateKey(key).getTime() + days * 86400000));
-  const matchesApi = useApi(
+  const around = useMemo(() => duplicateWindow(batch, rows), [batch, rows]);
+  const existing = useApi(listAllTransactions, [around ?? {}], { enabled: around !== null });
+  const matches = useMemo(() => new Map((existing.data ?? []).map((t) => [t.id, t])), [existing.data]);
+
+  const counts = useMemo(() => countRows(rows), [rows]);
+  const skippedDuplicates = rows.filter((r) => r.flags.includes("duplicate") && !r.include).length;
+  const skippedTransfers = rows.filter((r) => r.flags.includes("transfer") && !r.include).length;
+
+  const filterOptions = useMemo(
     () =>
-      firstDuplicate
-        ? listAllTransactions({ account_id: batch.account_id ?? undefined, date_from: shiftDays(firstDuplicate, -3), date_to: shiftDays(lastDuplicate, 3) })
-        : Promise.resolve(null),
-    [batch.id, firstDuplicate, lastDuplicate]
+      FILTERS.map((f) => ({
+        value: f.key,
+        label: (
+          <>
+            {f.label}
+            <Box component="span" fontWeight={500} color={COLORS.muted}>
+              {rows.filter(f.test).length}
+            </Box>
+          </>
+        ),
+      })),
+    [rows]
   );
-  const matches = useMemo(() => new Map((matchesApi.data ?? []).map((t) => [t.id, t])), [matchesApi.data]);
-
-  const counts = useMemo(() => countRows(rows ?? []), [rows]);
-  const skippedDuplicates = (rows ?? []).filter((r) => r.flags.includes("duplicate") && !r.include).length;
-  const skippedTransfers = (rows ?? []).filter((r) => r.flags.includes("transfer") && !r.include).length;
-
-  const filterCounts = useMemo(() => Object.fromEntries(FILTERS.map((f) => [f.key, (rows ?? []).filter(f.test).length])) as Record<Filter, number>, [rows]);
   const filtered = useMemo(() => {
     const test = FILTERS.find((f) => f.key === filter)!.test;
     const q = search.trim().toLowerCase();
-    return (rows ?? []).filter((r) => test(r) && (!q || `${r.description} ${r.raw_description} ${r.amount}`.toLowerCase().includes(q)));
+    return rows.filter((r) => test(r) && (!q || `${r.description} ${r.raw_description} ${r.amount}`.toLowerCase().includes(q)));
   }, [rows, filter, search]);
   const visible = filtered.slice(0, limit);
 
@@ -234,22 +226,25 @@ function Review({ batch, subtitle, onCommitted }: { batch: ImportBatch; subtitle
 
   const mutate = useCallback(
     async (ids: number[], update: Omit<ImportRowsUpdate, "row_ids">) => {
-      const before = rowsRef.current;
-      const idSet = new Set(ids);
+      // Puts these rows in place of the ones with the same id.
+      const swap = (changed: ImportRow[]) => {
+        const byId = new Map(changed.map((r) => [r.id, r]));
+        editRows((all) => all.map((r) => byId.get(r.id) ?? r));
+      };
+      const before = rowsRef.current.filter((r) => ids.includes(r.id));
       const category = update.category_id !== undefined ? categoryById.get(update.category_id) : undefined;
-      setRows((rs) => rs && rs.map((r) => (idSet.has(r.id) ? applyLocal(r, update, category) : r)));
+      swap(before.map((r) => applyLocal(r, update, category)));
       try {
         const result = await updateImportRows(batch.id, { row_ids: ids, ...update });
-        const byId = new Map(result.rows.map((r) => [r.id, r]));
-        setRows((rs) => rs && rs.map((r) => byId.get(r.id) ?? r));
+        swap(result.rows);
         return result.rows;
       } catch (e) {
-        setRows(before);
+        swap(before);
         toast(errorMessage(e), { tone: "error" });
         return null;
       }
     },
-    [batch.id, categoryById, toast]
+    [batch.id, categoryById, editRows, toast]
   );
 
   const makeRule = useCallback(
@@ -258,14 +253,14 @@ function Review({ batch, subtitle, onCommitted }: { batch: ImportBatch; subtitle
       try {
         await createRule({ pattern, category_id: category.id, rename_to: row.description }, { applyToExisting: false });
         setRulesCreated((n) => n + 1);
-        rowsApi.reload();
+        refreshData();
         return pattern;
       } catch (e) {
         toast(errorMessage(e), { tone: "error" });
         return null;
       }
     },
-    [rowsApi, toast]
+    [toast]
   );
 
   const callbacks = useMemo<RowCallbacks>(
@@ -280,7 +275,7 @@ function Review({ batch, subtitle, onCommitted }: { batch: ImportBatch; subtitle
       onPickCategory: (anchor, row) => setMenu({ anchor, ids: [row.id], mode: "row", types: [row.type], current: row.category_id }),
       onRename: async (row, name) => {
         setPrompt(null);
-        if (await mutate([row.id], { description: name })) toast(`Renamed to “${name}”`);
+        await mutate([row.id], { description: name });
       },
       onInclude: async (row, include) => {
         setPrompt(null);
@@ -296,7 +291,7 @@ function Review({ batch, subtitle, onCommitted }: { batch: ImportBatch; subtitle
     setMenu(null);
     setPrompt(null);
     const category = categoryById.get(categoryId);
-    if (!target || !category || !rows) return;
+    if (!target || !category) return;
 
     if (target.mode === "row") {
       const row = rows.find((r) => r.id === target.ids[0])!;
@@ -337,7 +332,7 @@ function Review({ batch, subtitle, onCommitted }: { batch: ImportBatch; subtitle
   async function bulkInclude(include: boolean) {
     setPrompt(null);
     const ids = [...selected];
-    const previous = new Map((rows ?? []).filter((r) => selected.has(r.id)).map((r) => [r.id, r.include]));
+    const previous = new Map(rows.filter((r) => selected.has(r.id)).map((r) => [r.id, r.include]));
     setBusy(true);
     const changed = await mutate(ids, { include });
     setBusy(false);
@@ -373,7 +368,7 @@ function Review({ batch, subtitle, onCommitted }: { batch: ImportBatch; subtitle
     setCommitting(true);
     try {
       const result = await commitImport(batch.id);
-      toast(`${plural(result.imported, "transaction")} imported`);
+      refreshData();
       onCommitted({ imported: result.imported, duplicates: skippedDuplicates, transfers: skippedTransfers, other: result.skipped - skippedDuplicates - skippedTransfers, rules: rulesCreated });
     } catch (e) {
       toast(errorMessage(e), { tone: "error" });
@@ -381,9 +376,9 @@ function Review({ batch, subtitle, onCommitted }: { batch: ImportBatch; subtitle
     }
   }
 
-  const blocked = counts.uncategorized > 0 ? `${plural(counts.uncategorized, "row")} still ${counts.uncategorized === 1 ? "needs" : "need"} a category. Pick one for each, or skip them.` : counts.included === 0 ? "Every row is skipped. Include at least one to import." : null;
+  const needs = counts.uncategorized;
+  const blocked = needs > 0 ? "Every row needs a category before you can import. Pick one for each, or skip them." : counts.included === 0 ? "Every row is skipped. Include at least one to import." : null;
 
-  const visibleIds = visible.map((r) => r.id);
   const filteredIds = filtered.map((r) => r.id);
   const selectedInView = filteredIds.filter((id) => selected.has(id)).length;
   const allState = selectedInView === 0 ? "none" : selectedInView === filteredIds.length ? "all" : "some";
@@ -398,174 +393,114 @@ function Review({ batch, subtitle, onCommitted }: { batch: ImportBatch; subtitle
         subtitle={subtitle}
         actions={
           <>
-            <Button variant="outlined" onClick={() => setDiscardOpen(true)} disabled={committing}>
+            <Button variant="outlined" onClick={onDiscard} disabled={committing}>
               Discard
             </Button>
-            <Tooltip title={blocked ?? ""} disableHoverListener={!blocked} disableFocusListener={!blocked} disableTouchListener={!blocked}>
+            <Tooltip title={blocked ?? ""}>
               <span>
-                <Button variant="contained" onClick={commit} disabled={!rows || Boolean(blocked) || committing}>
-                  {committing ? "Importing…" : rows ? `Import ${plural(counts.included, "transaction")}` : "Import"}
+                <Button variant="contained" onClick={commit} disabled={Boolean(blocked) || committing}>
+                  {committing ? "Importing…" : `Import ${plural(counts.included, "transaction")}`}
                 </Button>
               </span>
             </Tooltip>
           </>
         }
       />
-      <Reveal index={0} sx={{ mb: 3 }}>
+      <Box sx={{ mb: 3 }}>
         <ImportSteps step={3} />
-      </Reveal>
+      </Box>
 
-      {rowsApi.error && !rows && <ErrorNotice message={rowsApi.error} onRetry={rowsApi.reload} />}
-
-      <Reveal index={1} sx={{ mb: 3 }}>
-        <Panel>
-          <Box sx={{ display: "grid", gap: { xs: 2.5, md: 3 }, gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", sm: "repeat(3, minmax(0, 1fr))", md: "repeat(5, minmax(0, 1fr))" } }}>
-            {rows ? (
-              <>
-                <SummaryStat value={counts.total} label="rows read" />
-                <SummaryStat value={counts.included} label="to import" />
-                <SummaryStat value={counts.duplicates} label={skippedDuplicates === counts.duplicates ? "duplicates skipped" : `duplicates · ${counts.duplicates - skippedDuplicates} kept`} active={filter === "duplicates"} onClick={() => changeFilter("duplicates")} />
-                <SummaryStat value={counts.transfers} label={skippedTransfers === counts.transfers ? "transfers skipped" : `transfers · ${counts.transfers - skippedTransfers} kept`} active={filter === "transfers"} onClick={() => changeFilter("transfers")} />
-                <SummaryStat
-                  value={counts.uncategorized}
-                  label={counts.uncategorized ? "need a category" : "all categorised"}
-                  tone={counts.uncategorized ? "warning" : "accent"}
-                  active={filter === "needs"}
-                  onClick={() => {
-                    changeFilter("needs");
-                    tableTop.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-                  }}
-                />
-              </>
-            ) : (
-              Array.from({ length: 5 }, (_, i) => (
-                <Box key={i}>
-                  <Skeleton variant="rounded" width={64} height={26} />
-                  <Skeleton variant="rounded" width={90} height={12} sx={{ mt: 1 }} />
-                </Box>
-              ))
-            )}
-          </Box>
-          <Box sx={{ mt: 2.5, pt: 2, borderTop: `1px solid ${COLORS.border}` }}>
-            <Reconciliation batch={batch} />
-          </Box>
-        </Panel>
-      </Reveal>
-
-      <Reveal index={2}>
-        <Box ref={tableTop} sx={{ scrollMarginTop: 80 }} />
-        <Stack direction={{ xs: "column", md: "row" }} alignItems={{ md: "center" }} justifyContent="space-between" gap={2} mb={2}>
-          <Stack direction="row" gap={2.5} role="tablist" aria-label="Show rows" sx={{ overflowX: "auto", mx: { xs: -2, md: 0 }, px: { xs: 2, md: 0 }, "&::-webkit-scrollbar": { display: "none" } }}>
-            {FILTERS.map((f) => {
-              const active = filter === f.key;
-              return (
-                <Typography
-                  key={f.key}
-                  component="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => changeFilter(f.key)}
-                  fontSize={13.5}
-                  fontWeight={600}
-                  sx={{
-                    flexShrink: 0,
-                    background: "none",
-                    border: "none",
-                    fontFamily: "inherit",
-                    px: 0,
-                    pb: 0.5,
-                    cursor: "pointer",
-                    whiteSpace: "nowrap",
-                    color: active ? COLORS.ink : COLORS.muted,
-                    borderBottom: `2px solid ${active ? COLORS.accent : "transparent"}`,
-                    transition: transition("color, border-color", DURATION.instant),
-                    "&:hover": { color: COLORS.ink },
-                  }}
-                >
-                  {f.label}{" "}
-                  <Box component="span" fontFamily={FONT_MONO} fontWeight={500} fontSize={12.5} color={f.key === "needs" && filterCounts.needs ? COLORS.warning : COLORS.faint}>
-                    {filterCounts[f.key] ?? 0}
-                  </Box>
-                </Typography>
-              );
-            })}
-          </Stack>
-          <TextField
-            size="small"
-            placeholder="Search rows"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setLimit(PAGE);
-            }}
-            sx={{ width: { xs: "100%", md: 260 } }}
-            slotProps={{
-              input: {
-                startAdornment: (
-                  <InputAdornment position="start">
-                    <SearchRoundedIcon fontSize="small" sx={{ color: COLORS.faint }} />
-                  </InputAdornment>
-                ),
-              },
-              htmlInput: { "aria-label": "Search rows" },
-            }}
-          />
-        </Stack>
-
-        <Panel>
-          {!rows ? (
-            <SkeletonRows rows={8} />
+      <Panel sx={{ mb: 3 }}>
+        <Box sx={statsGrid}>
+          <Stat label="Rows read" value={counts.total} format={formatCount} />
+          <Stat label="To import" value={counts.included} format={formatCount} />
+          <Stat label={skippedDuplicates === counts.duplicates ? "Duplicates skipped" : `Duplicates, ${counts.duplicates - skippedDuplicates} kept`} value={counts.duplicates} format={formatCount} />
+          <Stat label={skippedTransfers === counts.transfers ? "Transfers skipped" : `Transfers, ${counts.transfers - skippedTransfers} kept`} value={counts.transfers} format={formatCount} />
+          <Stat label="Need a category" value={needs} format={formatCount} valueColor={needs ? COLORS.warning : COLORS.ink} />
+        </Box>
+        <Stack gap={1} sx={{ mt: 2.5, pt: 2, borderTop: `1px solid ${COLORS.border}` }}>
+          <Reconciliation batch={batch} />
+          {needs > 0 ? (
+            <CheckLine icon={WarningAmberRoundedIcon} color={COLORS.warning}>
+              {plural(needs, "row")} still {needs === 1 ? "needs" : "need"} a category.{" "}
+              <Box
+                component="button"
+                type="button"
+                onClick={() => {
+                  changeFilter("needs");
+                  tableTop.current?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+                }}
+                sx={{ ...linkButtonSx, fontSize: 14 }}
+              >
+                Show {needs === 1 ? "it" : "them"}
+              </Box>
+            </CheckLine>
           ) : (
-            <>
-              <ReviewRows
-                rows={visible}
-                groupKey={`${filter}:${search}`}
-                selected={selected}
-                allState={allState}
-                onToggleAll={() => setSelected(allState === "all" ? new Set() : new Set(filteredIds))}
-                categories={categoryById}
-                colors={colors}
-                matches={matches}
-                endYear={(batch.period_end ?? "").slice(0, 4)}
-                callbacks={callbacks}
-              />
-              {filtered.length === 0 && (
-                <Stack alignItems="center" textAlign="center" py={5} gap={0.75}>
-                  {filter === "needs" && !search ? (
-                    <>
-                      <CheckRoundedIcon sx={{ color: COLORS.accent }} />
-                      <Typography fontSize={15} fontWeight={600} color={COLORS.ink}>
-                        Every row you're importing has a category
-                      </Typography>
-                      <Typography fontSize={13.5} color={COLORS.muted}>
-                        You're ready to import.
-                      </Typography>
-                    </>
-                  ) : (
-                    <Typography fontSize={14} color={COLORS.muted}>
-                      {search ? `No rows match “${search.trim()}”.` : "No rows here."}
-                    </Typography>
-                  )}
-                </Stack>
-              )}
-              {filtered.length > 0 && (
-                <Stack direction={{ xs: "column", sm: "row" }} justifyContent="space-between" alignItems="center" gap={1.5} mt={2}>
-                  <Typography fontSize={13} color={COLORS.muted} sx={{ fontVariantNumeric: "tabular-nums" }}>
-                    Showing 1–{visibleIds.length} of {filtered.length.toLocaleString("en-IN")}
-                  </Typography>
-                  {filtered.length > visible.length && (
-                    <Button variant="outlined" size="small" onClick={() => setLimit((l) => l + PAGE)}>
-                      Show {Math.min(PAGE, filtered.length - visible.length)} more
-                    </Button>
-                  )}
-                </Stack>
-              )}
-            </>
+            <CheckLine icon={CheckCircleOutlineRoundedIcon} color={COLORS.positive}>
+              Every row you're importing has a category
+            </CheckLine>
           )}
-        </Panel>
-        {/* Room for the bulk bar, so it never covers the last rows. */}
-        <Box sx={{ height: selected.size ? 88 : 0, transition: transition("height", DURATION.base) }} />
-      </Reveal>
+        </Stack>
+      </Panel>
+
+      <Box ref={tableTop} sx={{ scrollMarginTop: 80 }} />
+      <Stack direction={{ xs: "column", md: "row" }} alignItems={{ md: "center" }} justifyContent="space-between" gap={2} mb={2}>
+        <Segmented label="Show rows" value={filter} options={filterOptions} onChange={changeFilter} />
+        <TextField
+          size="small"
+          placeholder="Search rows"
+          value={search}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setLimit(PAGE);
+          }}
+          sx={{ width: { xs: "100%", md: 260 }, flexShrink: 0 }}
+          slotProps={{
+            input: {
+              startAdornment: (
+                <InputAdornment position="start">
+                  <SearchRoundedIcon fontSize="small" sx={{ color: COLORS.faint }} />
+                </InputAdornment>
+              ),
+            },
+            htmlInput: { "aria-label": "Search rows" },
+          }}
+        />
+      </Stack>
+
+      <Panel>
+        <ReviewRows
+          rows={visible}
+          groupKey={`${filter}:${search}:${limit}`}
+          selected={selected}
+          allState={allState}
+          onToggleAll={() => setSelected(allState === "all" ? new Set() : new Set(filteredIds))}
+          categories={categoryById}
+          colors={colors}
+          matches={matches}
+          endYear={(batch.period_end ?? "").slice(0, 4)}
+          callbacks={callbacks}
+        />
+        {filtered.length === 0 && (
+          <Typography fontSize={14} color={COLORS.muted} textAlign="center" py={5}>
+            {search ? `No rows match “${search.trim()}”.` : filter === "needs" ? "Every row you're importing has a category. You're ready to import." : "No rows here."}
+          </Typography>
+        )}
+        {filtered.length > 0 && (
+          <Stack direction={{ xs: "column", sm: "row" }} justifyContent="space-between" alignItems="center" gap={1.5} mt={2}>
+            <Typography fontSize={13} color={COLORS.muted}>
+              Showing 1–{visible.length} of {filtered.length.toLocaleString("en-IN")}
+            </Typography>
+            {filtered.length > visible.length && (
+              <Button variant="outlined" size="small" onClick={() => setLimit((l) => l + PAGE)}>
+                Show {Math.min(PAGE, filtered.length - visible.length)} more
+              </Button>
+            )}
+          </Stack>
+        )}
+      </Panel>
+      {/* Room for the bulk bar, so it never covers the last rows. */}
+      <Box sx={{ height: selected.size ? 88 : 0, transition: transition("height", DURATION.move) }} />
 
       <Menu
         anchorEl={menu?.anchor}
@@ -575,7 +510,13 @@ function Review({ batch, subtitle, onCommitted }: { batch: ImportBatch; subtitle
         slotProps={{ paper: { sx: { maxHeight: 380, minWidth: 220 } } }}
       >
         {(groupedMenu ? (["expense", "income"] as TransactionType[]) : [null]).flatMap((type) => [
-          ...(type ? [<ListSubheader key={`h-${type}`} sx={{ fontSize: 11.5, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase", color: COLORS.muted, lineHeight: "32px" }}>{type === "expense" ? "Spending" : "Income"}</ListSubheader>] : []),
+          ...(type
+            ? [
+                <ListSubheader key={`h-${type}`} sx={menuHeadingSx}>
+                  {type === "expense" ? "Spending" : "Income"}
+                </ListSubheader>,
+              ]
+            : []),
           ...menuCategories
             .filter((c) => !type || c.type === type)
             .map((c) => (
@@ -584,7 +525,7 @@ function Review({ batch, subtitle, onCommitted }: { batch: ImportBatch; subtitle
                   <CategoryDot color={colors.get(c.id)} size={8} />
                   {c.name}
                 </Stack>
-                {menu?.current === c.id && <CheckRoundedIcon sx={{ fontSize: 17, color: COLORS.accent, ml: 2 }} />}
+                {menu?.current === c.id && <CheckRoundedIcon sx={{ fontSize: 18, color: COLORS.accent, ml: 2 }} />}
               </MenuItem>
             )),
         ])}
@@ -594,7 +535,7 @@ function Review({ batch, subtitle, onCommitted }: { batch: ImportBatch; subtitle
         count={selected.size}
         busy={busy}
         onSetCategory={(anchor) => {
-          const types = [...new Set((rows ?? []).filter((r) => selected.has(r.id)).map((r) => r.type))];
+          const types = [...new Set(rows.filter((r) => selected.has(r.id)).map((r) => r.type))];
           setMenu({ anchor, ids: [...selected], mode: "bulk", types, current: null });
         }}
         onSkip={() => bulkInclude(false)}
@@ -602,82 +543,65 @@ function Review({ batch, subtitle, onCommitted }: { batch: ImportBatch; subtitle
         onClear={() => setSelected(new Set())}
       />
       <ApplyPrompt open={Boolean(prompt)} message={prompt?.message ?? ""} onApply={() => applyPrompt(false)} onAlways={() => applyPrompt(true)} onClose={() => setPrompt(null)} />
-      <ConfirmDialog
-        open={discardOpen}
-        title="Discard this import?"
-        confirmLabel="Discard"
-        message={`Nothing has been saved yet. The ${plural(counts.total, "row")} read from ${batch.file_name} will be thrown away.`}
-        onConfirm={async () => {
-          await undoImport(batch.id);
-          toast("Import discarded");
-          navigate("/import");
-        }}
-        onClose={() => setDiscardOpen(false)}
-      />
     </>
   );
 }
 
 // ---------------- Done / undone ----------------
 
-function Finished({ batch, finished, subtitle, onUndone }: { batch: ImportBatch; finished: Finished | null; subtitle: ReactNode; onUndone: () => void }) {
+function Done({ batch, finished, subtitle, onUndone }: { batch: ImportBatch; finished: Finished | null; subtitle: ReactNode; onUndone: () => void }) {
   const navigate = useNavigate();
-  const toast = useToast();
   const [undoOpen, setUndoOpen] = useState(false);
-  const undone = batch.status === "undone";
+  const undone = batch.status === "undone" && !finished;
   const imported = finished?.imported ?? batch.imported_count;
 
-  const skippedParts = finished
-    ? [finished.duplicates && plural(finished.duplicates, "duplicate"), finished.transfers && plural(finished.transfers, "transfer"), finished.other > 0 && plural(finished.other, "other row")].filter(Boolean)
-    : [batch.counts.duplicates && plural(batch.counts.duplicates, "duplicate"), batch.counts.transfers && plural(batch.counts.transfers, "transfer")].filter(Boolean);
-  const skipped = skippedParts.length ? `${skippedParts.length > 1 ? `${skippedParts.slice(0, -1).join(", ")} and ${skippedParts[skippedParts.length - 1]}` : skippedParts[0]} ${skippedParts.length === 1 && (finished ? finished.duplicates + finished.transfers + finished.other : 0) === 1 ? "was" : "were"} skipped.` : "Nothing was skipped.";
+  // Right after importing we know exactly what was skipped. Later, only what was flagged.
+  const { duplicates, transfers } = finished ?? batch.counts;
+  const other = finished?.other ?? 0;
+  const parts = [duplicates > 0 && plural(duplicates, "duplicate"), transfers > 0 && plural(transfers, "transfer"), other > 0 && plural(other, "other row")].filter((p) => p !== false);
+  const skipped = parts.length ? `${listOf(parts)} ${duplicates + transfers + other === 1 ? "was" : "were"} skipped.` : "Nothing was skipped.";
+  const when = finished || !batch.committed_at ? "" : `Imported on ${formatDate(batch.committed_at, { year: true })}. `;
   const rules = finished?.rules ? ` ${plural(finished.rules, "rule")} created.` : "";
 
   return (
     <>
       <PageHeader title={undone ? "Import undone" : "Import finished"} subtitle={subtitle} />
-      <Reveal index={0} sx={{ mb: 3 }}>
+      <Box sx={{ mb: 3 }}>
         <ImportSteps step={4} />
-      </Reveal>
-      <Reveal index={1}>
-        {undone ? (
-          <DoneState
-            tone="undone"
-            title="This import was undone"
-            body={`The ${plural(batch.imported_count, "transaction")} from ${batch.file_name} were removed. Nothing else changed.`}
-            actions={
-              <>
-                <Button variant="contained" onClick={() => navigate("/import")}>
-                  Import a statement
-                </Button>
-                <Button variant="outlined" onClick={() => navigate("/import?tab=history")}>
-                  See import history
-                </Button>
-              </>
-            }
-          />
-        ) : (
-          <DoneState
-            title={
-              <>
-                <AnimatedNumber value={imported} format={(n) => Math.round(n).toLocaleString("en-IN")} /> transaction{imported === 1 ? "" : "s"} imported
-              </>
-            }
-            body={`${finished ? "" : `Imported ${batch.committed_at ? formatDate(batch.committed_at, { year: true }) : ""}. `}${skipped}${rules}`}
-            actions={
-              <>
-                <Button variant="contained" onClick={() => navigate(`/transactions?import_id=${batch.id}`)}>
-                  View transactions
-                </Button>
-                <Button variant="outlined" onClick={() => setUndoOpen(true)}>
-                  Undo import
-                </Button>
-                <Button onClick={() => navigate("/import")}>Import another</Button>
-              </>
-            }
-          />
-        )}
-      </Reveal>
+      </Box>
+      {undone ? (
+        <DoneState
+          tone="undone"
+          title="This import was undone"
+          body={`The ${plural(batch.imported_count, "transaction")} from ${batch.file_name} were removed. Nothing else changed.`}
+          actions={
+            <>
+              <Button variant="contained" onClick={() => navigate("/import")}>
+                Import a statement
+              </Button>
+              <Button variant="outlined" onClick={() => navigate("/import?tab=history")}>
+                See import history
+              </Button>
+            </>
+          }
+        />
+      ) : (
+        <DoneState
+          title={`${plural(imported, "transaction")} imported`}
+          body={`${when}${skipped}${rules}`}
+          actions={
+            <>
+              <Button variant="contained" onClick={() => navigate(`/transactions?import_id=${batch.id}`)}>
+                View transactions
+              </Button>
+              <Button variant="outlined" onClick={() => setUndoOpen(true)}>
+                Undo import
+              </Button>
+              <Button onClick={() => navigate("/import")}>Import another</Button>
+            </>
+          }
+        />
+      )}
       <ConfirmDialog
         open={undoOpen}
         title="Undo this import?"
@@ -685,7 +609,6 @@ function Finished({ batch, finished, subtitle, onUndone }: { batch: ImportBatch;
         message={`${plural(imported, "transaction")} from ${batch.file_name} will be deleted. Your rules stay as they are.`}
         onConfirm={async () => {
           await undoImport(batch.id);
-          toast(`Import undone. ${plural(imported, "transaction")} removed.`);
           onUndone();
         }}
         onClose={() => setUndoOpen(false)}
@@ -696,98 +619,86 @@ function Finished({ batch, finished, subtitle, onUndone }: { batch: ImportBatch;
 
 // ---------------- Page ----------------
 
+function ReviewSkeleton() {
+  return (
+    <>
+      <PageHeader title="Review import" subtitle={<Skeleton variant="rounded" width={320} height={14} component="span" sx={{ display: "inline-block" }} />} />
+      <Box sx={{ mb: 3 }}>
+        <ImportSteps step={3} />
+      </Box>
+      <Panel sx={{ mb: 3 }}>
+        <Box sx={statsGrid}>
+          {Array.from({ length: 5 }, (_, i) => (
+            <SkeletonStat key={i} />
+          ))}
+        </Box>
+      </Panel>
+      <Panel>
+        <SkeletonRows rows={8} />
+      </Panel>
+    </>
+  );
+}
+
 export default function ImportReview() {
   const { id } = useParams();
   const navigate = useNavigate();
   const toast = useToast();
-  const batchId = Number(id);
-  const batch = useApi(() => getImport(batchId), [batchId]);
-  const sources = useApi(listImportSources, []);
-  const accounts = useApi(listAccounts, []);
+  const review = useApi(loadReview, [Number(id)]);
+  const page = combine({ review, sources: useApi(listImportSources, []), accounts: useApi(listAccounts, []), categories: useApi(listCategories, []) });
   const [finished, setFinished] = useState<Finished | null>(null);
   const [discardOpen, setDiscardOpen] = useState(false);
 
-  const b = batch.data;
-  const source = sources.data?.find((s) => s.id === b?.source_id);
-  const account = accounts.data?.find((a) => a.id === b?.account_id);
-  const subtitle = b ? (
-    <>
-      {[source?.name, account?.name].filter(Boolean).join(" · ")}
-      {(source || account) && " · "}
-      <Box component="span" fontFamily={FONT_MONO} fontSize={12.5} sx={{ overflowWrap: "anywhere" }}>
-        {b.file_name}
-      </Box>
-      {b.period_start && ` · ${formatPeriod(b.period_start, b.period_end)}`}
-    </>
-  ) : (
-    <Skeleton variant="rounded" width={320} height={14} component="span" sx={{ display: "inline-block" }} />
+  const { edit } = review;
+  const editRows = useCallback((change: (rows: ImportRow[]) => ImportRow[]) => edit((d) => ({ ...d, rows: change(d.rows) })), [edit]);
+
+  if (!page.data) {
+    if (!page.error) return <ReviewSkeleton />;
+    return (
+      <>
+        <PageHeader title="Review import" />
+        <ErrorNotice message={page.error} onRetry={page.reload} />
+        <Button sx={{ mt: 2 }} onClick={() => navigate("/import?tab=history")}>
+          See import history
+        </Button>
+      </>
+    );
+  }
+
+  const { sources, accounts, categories } = page.data;
+  const { batch, rows } = page.data.review;
+  const done = finished !== null || batch.status === "committed" || batch.status === "undone";
+  const from = [sources.find((s) => s.id === batch.source_id)?.name, accounts.find((a) => a.id === batch.account_id)?.name, batch.file_name].filter(Boolean).join(" · ");
+  const subtitle = (
+    <Box component="span" sx={{ overflowWrap: "anywhere" }}>
+      {from}
+      {batch.period_start && ` · ${formatPeriod(batch.period_start, batch.period_end)}`}
+    </Box>
   );
 
-  if (!b) {
-    if (batch.error)
-      return (
-        <>
-          <PageHeader title="Review import" />
-          <ErrorNotice message={batch.error} onRetry={batch.reload} />
-          <Button sx={{ mt: 2 }} onClick={() => navigate("/import?tab=history")}>
-            See import history
-          </Button>
-        </>
-      );
-    return (
-      <>
-        <PageHeader title="Review import" subtitle={subtitle} />
-        <Skeleton variant="rounded" width={320} height={20} sx={{ mb: 3 }} />
-        <Panel sx={{ mb: 3 }}>
-          <Box sx={{ display: "grid", gap: 3, gridTemplateColumns: { xs: "repeat(2, 1fr)", md: "repeat(5, 1fr)" } }}>
-            {Array.from({ length: 5 }, (_, i) => (
-              <Box key={i}>
-                <Skeleton variant="rounded" width={64} height={26} />
-                <Skeleton variant="rounded" width={90} height={12} sx={{ mt: 1 }} />
-              </Box>
-            ))}
-          </Box>
-        </Panel>
-        <Panel>
-          <SkeletonRows rows={8} />
-        </Panel>
-      </>
-    );
-  }
-
-  if (finished || b.status === "committed" || b.status === "undone") {
-    return (
-      <Finished
-        batch={b}
-        finished={b.status === "undone" ? null : finished}
-        subtitle={subtitle}
-        onUndone={() => {
-          setFinished(null);
-          batch.reload();
+  return (
+    <>
+      <Sheet at={done ? 2 : batch.status === "ready" ? 1 : 0}>
+        {done ? (
+          <Done batch={batch} finished={finished} subtitle={subtitle} onUndone={() => setFinished(null)} />
+        ) : batch.status === "ready" ? (
+          <Review batch={batch} rows={rows} categories={categories} editRows={editRows} subtitle={subtitle} onDiscard={() => setDiscardOpen(true)} onCommitted={setFinished} />
+        ) : (
+          <ColumnMapper batch={batch} subtitle={subtitle} onDiscard={() => setDiscardOpen(true)} onMapped={refreshData} />
+        )}
+      </Sheet>
+      <ConfirmDialog
+        open={discardOpen}
+        title="Discard this import?"
+        confirmLabel="Discard"
+        message={`Nothing has been saved yet. ${rows.length ? `The ${plural(rows.length, "row")} read from ${batch.file_name}` : batch.file_name} will be thrown away.`}
+        onConfirm={async () => {
+          await undoImport(batch.id);
+          toast("Import discarded");
+          navigate("/import");
         }}
+        onClose={() => setDiscardOpen(false)}
       />
-    );
-  }
-
-  if (b.status === "needs_mapping") {
-    return (
-      <>
-        <ColumnMapper key={b.id} batch={b} subtitle={subtitle} onDiscard={() => setDiscardOpen(true)} onMapped={batch.reload} />
-        <ConfirmDialog
-          open={discardOpen}
-          title="Discard this import?"
-          confirmLabel="Discard"
-          message={`Nothing has been saved yet. ${b.file_name} will be thrown away.`}
-          onConfirm={async () => {
-            await undoImport(b.id);
-            toast("Import discarded");
-            navigate("/import");
-          }}
-          onClose={() => setDiscardOpen(false)}
-        />
-      </>
-    );
-  }
-
-  return <Review key={b.id} batch={b} subtitle={subtitle} onCommitted={(f) => (setFinished(f), batch.reload())} />;
+    </>
+  );
 }

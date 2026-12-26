@@ -1,30 +1,33 @@
-// Motion tokens. Every animation in the app uses these, so all pages move the
-// same way. The MUI theme uses them too (theme.ts). Spec: docs/DESIGN.md §2.
+// The motion rule for the whole app: things move only when the user's place or
+// their money changes. Three speeds, one curve. The MUI theme uses the same values
+// (theme.ts), and index.css mirrors them. Spec: docs/DESIGN.md §2.
 
 export const DURATION = {
-  instant: 100, // hover / press colour changes
-  fast: 160, // fades, small UI, page transitions
-  base: 240, // collapses, dialogs, reveals
-  slow: 420, // meters and bars growing, chart draw
-  count: 700, // number count-ups
+  quick: 120, // hover and press colours, and anything leaving
+  move: 220, // pages, months, tabs, dialogs, opening and closing
+  settle: 450, // numbers, meters and charts
 } as const;
 
-export const EASE = {
-  standard: "cubic-bezier(0.2, 0, 0, 1)", // fast start, soft landing
-  exit: "cubic-bezier(0.4, 0, 1, 1)",
-} as const;
+// A wait shorter than this shows nothing at all: no placeholder, no dimming.
+export const GRACE = 150;
 
-export const STAGGER_MS = 45;
-export const MAX_STAGGER_STEPS = 6;
+// How long a row that was just added or changed stays tinted (cs-landed).
+export const LANDED = 1400;
 
-// CSS transition shorthand: transition("opacity, transform", DURATION.base)
-export function transition(props: string, duration: number = DURATION.fast, easing: string = EASE.standard) {
+// Fast start, soft landing.
+export const EASE = "cubic-bezier(0.2, 0, 0, 1)";
+
+// CSS transition shorthand: transition("opacity, transform", DURATION.move)
+export function transition(props: string, duration: number = DURATION.quick) {
   return props
     .split(",")
-    .map((p) => `${p.trim()} ${duration}ms ${easing}`)
+    .map((p) => `${p.trim()} ${duration}ms ${EASE}`)
     .join(", ");
 }
 
-export const staggerDelay = (index: number) => Math.min(Math.max(index, 0), MAX_STAGGER_STEPS) * STAGGER_MS;
-
-export const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
+// Where a rolling number is, `elapsed` ms after it started. It never leaves from…to
+// (the first frame can report a time just before the start), and it ends exactly on `to`.
+export function rollAt(from: number, to: number, elapsed: number) {
+  const t = Math.min(1, Math.max(0, elapsed / DURATION.settle));
+  return t === 1 ? to : from + (to - from) * (1 - (1 - t) ** 3);
+}

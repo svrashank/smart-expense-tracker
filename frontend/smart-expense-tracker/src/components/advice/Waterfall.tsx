@@ -1,42 +1,42 @@
 import { Box, Tooltip, Typography } from "@mui/material";
 import type { MoneyMove } from "../../api/types";
+import { useDrawIn } from "../../hooks/useDrawIn";
 import { useEntered } from "../../hooks/useEntered";
-import { formatINR } from "../../lib/format";
+import { formatRupees } from "../../lib/format";
 import { DURATION, transition } from "../../lib/motion";
-import { COLORS, FONT_MONO, tint } from "../../theme";
+import { COLORS, tint } from "../../theme";
 
-// Steps are ordered, so they share one hue from dark (do first) to light.
-const STEP_ALPHA = [1, 0.72, 0.5, 0.34, 0.22];
+// Steps are ordered, so they share one colour from dark (do first) to light.
+const STEP_AMOUNT = [1, 0.72, 0.5, 0.34, 0.22];
 
-const stepColor = (step: number) => tint(COLORS.accent, STEP_ALPHA[Math.min(Math.max(step, 1), STEP_ALPHA.length) - 1]);
-
-const inr = (n: number) => formatINR(Math.round(n));
+const stepColor = (step: number) => tint(COLORS.ink, STEP_AMOUNT[Math.min(Math.max(step, 1), STEP_AMOUNT.length) - 1]);
 
 interface Segment {
   key: string;
   amount: number;
-  color: string;
-  step: number | null; // null = the unallocated rest
+  color: string | null; // null = the part without a job, drawn as an outline
+  step: number | null;
   tip: string;
 }
 
 // The surplus split into one segment per move (DESIGN.md §4.10 feature 1). Widths are
-// proportional to each move's share of the surplus; whatever is left unallocated is a
-// neutral segment at the end. Step numbers sit under the segments, so colour is never
-// the only cue. The bar wipes in from the left on mount.
+// each move's share of the surplus; whatever has no job yet is an outline at the end.
+// Step numbers sit under the segments, so colour is never the only cue. It wipes in
+// from the left the first time its page is opened.
 export default function Waterfall({ moves, surplus }: { moves: MoneyMove[]; surplus: number }) {
-  const entered = useEntered();
+  const entered = useEntered(useDrawIn());
   const allocated = moves.reduce((n, m) => n + Math.max(0, m.amount), 0);
   const total = Math.max(surplus, allocated);
   if (total <= 0) return null;
 
   const segments: Segment[] = moves
     .filter((m) => m.amount > 0)
-    .map((m) => ({ key: `${m.step}-${m.kind}`, amount: m.amount, color: stepColor(m.step), step: m.step, tip: `${m.step}. ${m.title}: ${inr(m.amount)}` }));
+    .map((m) => ({ key: `${m.step}-${m.kind}`, amount: m.amount, color: stepColor(m.step), step: m.step, tip: `${m.step}. ${m.title}: ${formatRupees(m.amount)}` }));
   const rest = total - allocated;
-  if (rest >= 1) segments.push({ key: "rest", amount: rest, color: COLORS.border, step: null, tip: `Not given a job yet: ${inr(rest)}` });
+  if (rest >= 1) segments.push({ key: "rest", amount: rest, color: null, step: null, tip: `Not given a job yet: ${formatRupees(rest)}` });
 
-  const label = `How ${inr(total)} is split: ${segments.map((s) => s.tip).join("; ")}.`;
+  const label = `How ${formatRupees(total)} is split: ${segments.map((s) => s.tip).join("; ")}.`;
+  const last = segments.length - 1;
 
   return (
     <Box
@@ -46,24 +46,22 @@ export default function Waterfall({ moves, surplus }: { moves: MoneyMove[]; surp
         display: "flex",
         gap: "2px",
         clipPath: entered ? "inset(0 0 0 0)" : "inset(0 100% 0 0)",
-        transition: transition("clip-path", DURATION.slow),
+        transition: transition("clip-path", DURATION.settle),
       }}
     >
       {segments.map((s, i) => (
         <Tooltip key={s.key} title={s.tip} placement="top">
-          <Box sx={{ flex: `${s.amount} 1 0px`, minWidth: 10, cursor: "default", transition: transition("flex-grow", DURATION.slow) }}>
+          <Box sx={{ flex: `${s.amount} 1 0px`, minWidth: 10, cursor: "default", transition: transition("flex-grow", DURATION.settle) }}>
             <Box
               sx={{
                 height: 10,
-                background: s.color,
-                borderTopLeftRadius: i === 0 ? "4px" : 0,
-                borderBottomLeftRadius: i === 0 ? "4px" : 0,
-                borderTopRightRadius: i === segments.length - 1 ? "4px" : 0,
-                borderBottomRightRadius: i === segments.length - 1 ? "4px" : 0,
+                background: s.color ?? "transparent",
+                boxShadow: s.color ? "none" : `inset 0 0 0 1px ${COLORS.faint}`,
+                borderRadius: `${i === 0 ? 4 : 0}px ${i === last ? 4 : 0}px ${i === last ? 4 : 0}px ${i === 0 ? 4 : 0}px`,
               }}
             />
-            <Typography aria-hidden fontFamily={FONT_MONO} fontSize={11} color={COLORS.muted} textAlign="center" mt={0.5} lineHeight={1.2}>
-              {s.step ?? " "}
+            <Typography aria-hidden fontSize={12} color={COLORS.muted} textAlign="center" mt={0.5} lineHeight={1.2}>
+              {s.step ?? " "}
             </Typography>
           </Box>
         </Tooltip>

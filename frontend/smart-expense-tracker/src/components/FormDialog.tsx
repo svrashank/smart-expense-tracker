@@ -3,12 +3,14 @@ import { Box, Button, Collapse, Dialog, DialogActions, DialogContent, DialogTitl
 import { ErrorNotice } from "./LoadState";
 import DialogSlideUp from "./motion/DialogSlideUp";
 import { errorMessage } from "../api/errors";
+import { refreshData } from "../lib/queryClient";
 import { COLORS } from "../theme";
 
 // Dialog shell for every create/edit form. `onSubmit` may throw (an ApiError for
 // validation, or whatever the API call rejects with) and the message slides open
-// above the fields; on success the dialog closes itself. Full-screen sheets on
-// phones slide up; on larger screens the dialog fades and settles in.
+// above the fields. On success everything on screen is refreshed and the dialog
+// closes itself. Full-screen sheets on phones slide up; on larger screens the dialog
+// fades and settles in.
 export default function FormDialog({
   open,
   title,
@@ -39,6 +41,7 @@ export default function FormDialog({
     setSubmitting(true);
     try {
       await onSubmit();
+      refreshData();
       onClose();
     } catch (e) {
       setError(errorMessage(e));
@@ -61,7 +64,7 @@ export default function FormDialog({
         <DialogTitle>{title}</DialogTitle>
         <DialogContent>
           {subtitle && (
-            <Typography variant="body2" color={COLORS.muted} mb={2}>
+            <Typography fontSize={14} color={COLORS.muted} mb={2}>
               {subtitle}
             </Typography>
           )}

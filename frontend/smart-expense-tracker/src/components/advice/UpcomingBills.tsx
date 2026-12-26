@@ -3,26 +3,26 @@ import { Box, Button, Collapse, Stack, Typography } from "@mui/material";
 import CategoryDot from "../CategoryDot";
 import type { UpcomingBill } from "../../api/types";
 import { formatDate, formatINR } from "../../lib/format";
-import { COLORS, FONT_MONO } from "../../theme";
+import { COLORS } from "../../theme";
 
 function BillRow({ bill, color }: { bill: UpcomingBill; color?: string }) {
   return (
     <Stack direction="row" alignItems="center" gap={1.25} sx={{ py: 1, borderTop: `1px solid ${COLORS.border}` }}>
       <CategoryDot color={color} />
-      <Typography fontSize={13.5} color={COLORS.ink} noWrap minWidth={0} flex={1}>
-        {bill.description}
-        <Box component="span" color={COLORS.muted} fontFamily={FONT_MONO} fontSize={12.5} ml={0.75}>
+      <Typography fontSize={14} color={COLORS.ink} noWrap minWidth={0} flex={1}>
+        {bill.description}{" "}
+        <Box component="span" color={COLORS.muted} fontSize={13}>
           · {formatDate(bill.due_date)}
         </Box>
       </Typography>
-      <Typography fontFamily={FONT_MONO} fontSize={13.5} fontWeight={600} color={COLORS.ink} sx={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
+      <Typography fontSize={14} fontWeight={600} color={COLORS.ink} sx={{ whiteSpace: "nowrap" }}>
         {formatINR(bill.amount)}
       </Typography>
     </Stack>
   );
 }
 
-// "Due in the next 14 days". With `limit`, the rest sit behind "+N more".
+// "Due in the next 14 days". With `limit`, the rest sit behind "Show N more".
 export default function UpcomingBills({
   bills,
   colors,
@@ -40,11 +40,11 @@ export default function UpcomingBills({
 
   return (
     <Box component="section" aria-label="Due in the next 14 days" mt={2.5}>
-      <Typography fontSize={12.5} fontWeight={600} color={COLORS.muted} mb={0.5}>
+      <Typography fontSize={13} fontWeight={600} color={COLORS.muted} mb={0.5}>
         Due in the next 14 days
       </Typography>
       {bills.length === 0 ? (
-        <Typography fontSize={13.5} color={COLORS.muted} py={1}>
+        <Typography fontSize={14} color={COLORS.muted} py={1}>
           No bills we know of are due in the next 14 days.
         </Typography>
       ) : (
@@ -60,7 +60,7 @@ export default function UpcomingBills({
                 ))}
               </Collapse>
               <Button size="small" onClick={() => setExpanded((v) => !v)} aria-expanded={expanded} sx={{ px: 0, minWidth: 0, minHeight: 40 }}>
-                {expanded ? "Show fewer" : `+${rest.length} more`}
+                {expanded ? "Show fewer" : `Show ${rest.length} more`}
               </Button>
             </>
           )}

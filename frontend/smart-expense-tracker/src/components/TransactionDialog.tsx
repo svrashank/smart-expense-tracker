@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
-import { Button, MenuItem, Stack, TextField, ToggleButton, ToggleButtonGroup } from "@mui/material";
+import { Button, MenuItem, Stack, TextField } from "@mui/material";
 import FormDialog from "./FormDialog";
 import MoneyField from "./MoneyField";
 import CategoryDot from "./CategoryDot";
+import Segmented, { type SegmentOption } from "./Segmented";
 import { createTransaction, updateTransaction } from "../api";
 import { ApiError } from "../api/errors";
 import type { Account, Category, ModeOfPurchase, Transaction, TransactionIn, TransactionType } from "../api/types";
@@ -10,6 +11,11 @@ import { categoryColors } from "../lib/categories";
 import { toDateTimeInput } from "../lib/format";
 import { parseAmount } from "../lib/validation";
 import { COLORS } from "../theme";
+
+const TYPES: SegmentOption<TransactionType>[] = [
+  { value: "expense", label: "Expense" },
+  { value: "income", label: "Income" },
+];
 
 export default function TransactionDialog({
   open,
@@ -44,8 +50,7 @@ export default function TransactionDialog({
   const colors = useMemo(() => categoryColors(categories), [categories]);
   const options = categories.filter((c) => c.type === type);
 
-  function changeType(next: TransactionType | null) {
-    if (!next) return;
+  function changeType(next: TransactionType) {
     setType(next);
     if (categories.find((c) => c.id === categoryId)?.type !== next) setCategoryId("");
   }
@@ -85,10 +90,7 @@ export default function TransactionDialog({
         )
       }
     >
-      <ToggleButtonGroup exclusive fullWidth size="small" value={type} onChange={(_, v) => changeType(v)} aria-label="Transaction type">
-        <ToggleButton value="expense">Expense</ToggleButton>
-        <ToggleButton value="income">Income</ToggleButton>
-      </ToggleButtonGroup>
+      <Segmented label="Transaction type" value={type} options={TYPES} onChange={changeType} fullWidth />
 
       <MoneyField label="Amount" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus required fullWidth />
 
@@ -113,16 +115,17 @@ export default function TransactionDialog({
         ))}
       </TextField>
 
+      <TextField
+        label="Date & time"
+        type="datetime-local"
+        value={date}
+        onChange={(e) => setDate(e.target.value)}
+        required
+        fullWidth
+        slotProps={{ inputLabel: { shrink: true } }}
+      />
+
       <Stack direction={{ xs: "column", sm: "row" }} gap={2.25}>
-        <TextField
-          label="Date & time"
-          type="datetime-local"
-          value={date}
-          onChange={(e) => setDate(e.target.value)}
-          required
-          fullWidth
-          slotProps={{ inputLabel: { shrink: true } }}
-        />
         <TextField
           select
           label="Account"
@@ -139,17 +142,16 @@ export default function TransactionDialog({
             </MenuItem>
           ))}
         </TextField>
+        {type === "expense" && (
+          <TextField select label="Payment" value={mode} onChange={(e) => setMode(e.target.value as ModeOfPurchase | "")} fullWidth>
+            <MenuItem value="">
+              <em>Not specified</em>
+            </MenuItem>
+            <MenuItem value="online">Online</MenuItem>
+            <MenuItem value="offline">In person</MenuItem>
+          </TextField>
+        )}
       </Stack>
-
-      {type === "expense" && (
-        <TextField select label="Payment" value={mode} onChange={(e) => setMode(e.target.value as ModeOfPurchase | "")} fullWidth>
-          <MenuItem value="">
-            <em>Not specified</em>
-          </MenuItem>
-          <MenuItem value="online">Online</MenuItem>
-          <MenuItem value="offline">In person</MenuItem>
-        </TextField>
-      )}
 
       <TextField label="Note" value={note} onChange={(e) => setNote(e.target.value)} multiline minRows={2} fullWidth slotProps={{ htmlInput: { maxLength: 1000 } }} />
     </FormDialog>

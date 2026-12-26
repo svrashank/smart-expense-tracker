@@ -1,18 +1,20 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { Box, Button, Collapse, IconButton, InputAdornment, MenuItem, Skeleton, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
+import { Box, Button, Collapse, IconButton, InputAdornment, MenuItem, Skeleton, Stack, TextField, Typography } from "@mui/material";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import RemoveRoundedIcon from "@mui/icons-material/RemoveRounded";
+import Load from "../Load";
 import Panel from "../Panel";
 import MoneyField from "../MoneyField";
+import Segmented, { type SegmentOption } from "../Segmented";
 import { ErrorNotice } from "../LoadState";
-import { Reveal } from "../motion";
-import { getFinancialProfile, updateFinancialProfile } from "../../api/advice";
+import { getFinancialProfile, updateFinancialProfile } from "../../api";
 import { errorMessage } from "../../api/errors";
 import type { EmploymentType, FinancialProfile, FinancialProfileIn, RiskComfort, TaxRegime } from "../../api/types";
 import { useApi } from "../../hooks/useApi";
 import { useToast } from "../../context/toast";
 import { formatDate } from "../../lib/format";
-import { COLORS, FONT_MONO } from "../../theme";
+import { refreshData } from "../../lib/queryClient";
+import { COLORS } from "../../theme";
 
 // Settings → Financial profile, DESIGN.md §4.10 feature 3. A form in one Panel:
 // the things transactions can't show. Every question is optional.
@@ -26,29 +28,26 @@ const EMPLOYMENT: { value: EmploymentType; label: string }[] = [
   { value: "other", label: "Other" },
 ];
 
-const RISK: { value: RiskComfort; label: string; meaning: string }[] = [
-  { value: "low", label: "Low", meaning: "I'd rather grow slowly than see a fall." },
-  { value: "medium", label: "Medium", meaning: "Some ups and downs are fine for better growth." },
-  { value: "high", label: "High", meaning: "I can sit through big falls for the most growth over many years." },
-];
+// Every question can go back to "Not set".
+const NOT_SET = { value: "", label: "Not set" } as const;
 
-const TAX: { value: TaxRegime; label: string }[] = [
-  { value: "new", label: "New" },
-  { value: "old", label: "Old" },
-];
+const RISK: readonly SegmentOption<RiskComfort | "">[] = [NOT_SET, { value: "low", label: "Low" }, { value: "medium", label: "Medium" }, { value: "high", label: "High" }];
+
+const RISK_MEANING: Record<RiskComfort | "", string> = {
+  "": "How much your long-term money can swing on the way.",
+  low: "I'd rather grow slowly than see a fall.",
+  medium: "Some ups and downs are fine for better growth.",
+  high: "I can sit through big falls for the most growth over many years.",
+};
+
+const TAX: readonly SegmentOption<TaxRegime | "">[] = [NOT_SET, { value: "new", label: "New" }, { value: "old", label: "Old" }];
 
 const MAX_DEPENDENTS = 20;
 
 // Same rule as the backend: 9 months for irregular income, 6 for everyone else.
 const defaultTarget = (employment: EmploymentType | "") => (employment === "self_employed" || employment === "business" ? 9 : 6);
 
-const toggleSx = {
-  flexWrap: "wrap",
-  "& .MuiToggleButton-root": { minHeight: 40, px: 2 },
-  "& .MuiToggleButton-root.Mui-selected, & .MuiToggleButton-root.Mui-selected:hover": { background: COLORS.accentSoft, color: COLORS.accent },
-} as const;
-
-const helperSx = { fontSize: 12.5, color: COLORS.muted, mt: 0.75, lineHeight: 1.5 } as const;
+const helperSx = { fontSize: 13, color: COLORS.muted, mt: 0.75 } as const;
 
 type Field = "birth_year" | "dependents" | "emergency_months_target" | "monthly_income_override";
 type Errors = Partial<Record<Field, string>>;
@@ -128,22 +127,15 @@ function FormSkeleton() {
   );
 }
 
-const PANEL_SX = { maxWidth: 820 };
-
 export default function FinancialProfileTab() {
   const profile = useApi(getFinancialProfile, []);
-  // The saved profile replaces the fetched one, so the form starts clean from it.
-  const [saved, setSaved] = useState<FinancialProfile | null>(null);
-  const current = saved ?? profile.data;
-
   return (
-    <Reveal>
-      <Panel title="Financial profile" sx={PANEL_SX}>
-        {!current && profile.error && <ErrorNotice message={profile.error} onRetry={profile.reload} />}
-        {!current && !profile.error && <FormSkeleton />}
-        {current && <ProfileForm key={current.updated_at ?? "new"} profile={current} onSaved={setSaved} />}
-      </Panel>
-    </Reveal>
+    <Panel title="Financial profile" sx={{ maxWidth: 820 }}>
+      <Load of={profile} skeleton={<FormSkeleton />}>
+        {/* Keyed on the save time, so after saving the form starts clean from what was saved. */}
+        {(current) => <ProfileForm key={current.updated_at ?? "new"} profile={current} onSaved={(saved) => profile.edit(() => saved)} />}
+      </Load>
+    </Panel>
   );
 }
 
@@ -152,8 +144,8 @@ function ProfileForm({ profile, onSaved }: { profile: FinancialProfile; onSaved:
   const [birthYear, setBirthYear] = useState(profile.birth_year === null ? "" : String(profile.birth_year));
   const [dependents, setDependents] = useState(profile.dependents);
   const [employment, setEmployment] = useState<EmploymentType | "">(profile.employment ?? "");
-  const [risk, setRisk] = useState<RiskComfort | null>(profile.risk_comfort);
-  const [tax, setTax] = useState<TaxRegime | null>(profile.tax_regime);
+  const [risk, setRisk] = useState<RiskComfort | "">(profile.risk_comfort ?? "");
+  const [tax, setTax] = useState<TaxRegime | "">(profile.tax_regime ?? "");
   const [target, setTarget] = useState(String(profile.emergency_months_target));
   // A saved target that differs from the employment default counts as the user's own.
   const [customTarget, setCustomTarget] = useState(
@@ -170,8 +162,8 @@ function ProfileForm({ profile, onSaved }: { profile: FinancialProfile; onSaved:
     birthYear: profile.birth_year === null ? "" : String(profile.birth_year),
     dependents: profile.dependents,
     employment: profile.employment ?? "",
-    risk: profile.risk_comfort,
-    tax: profile.tax_regime,
+    risk: profile.risk_comfort ?? "",
+    tax: profile.tax_regime ?? "",
     target: String(profile.emergency_months_target),
     takeHome: profile.monthly_income_override === null ? "" : String(profile.monthly_income_override),
   };
@@ -204,8 +196,8 @@ function ProfileForm({ profile, onSaved }: { profile: FinancialProfile; onSaved:
         birth_year: year,
         dependents,
         employment: employment || null,
-        risk_comfort: risk,
-        tax_regime: tax,
+        risk_comfort: risk || null,
+        tax_regime: tax || null,
         emergency_months_target: months,
         monthly_income_override: income,
       },
@@ -224,6 +216,7 @@ function ProfileForm({ profile, onSaved }: { profile: FinancialProfile; onSaved:
       setServerError(null);
       toast("Profile saved. Advice now uses it.");
       onSaved(result); // the form restarts from the saved values
+      refreshData(); // every piece of advice uses them
     } catch (e) {
       setServerError(errorMessage(e));
     } finally {
@@ -239,14 +232,12 @@ function ProfileForm({ profile, onSaved }: { profile: FinancialProfile; onSaved:
     }
   }
 
-  const riskMeaning = RISK.find((r) => r.value === risk)?.meaning;
-
   return (
     <form onSubmit={submit} noValidate>
-      <Typography fontSize={14} color={COLORS.ink} lineHeight={1.55}>
+      <Typography fontSize={14} color={COLORS.ink}>
         Some advice depends on things your transactions can't show. Every question is optional.
       </Typography>
-      <Typography fontSize={12.5} color={COLORS.muted} mt={0.5} mb={1} sx={{ fontVariantNumeric: "tabular-nums" }}>
+      <Typography fontSize={13} color={COLORS.muted} mt={0.5} mb={1}>
         {profile.updated_at ? `Last saved ${formatDate(profile.updated_at)}` : "Not filled in yet, so advice uses defaults."}
       </Typography>
 
@@ -267,7 +258,7 @@ function ProfileForm({ profile, onSaved }: { profile: FinancialProfile; onSaved:
             clearError("birth_year");
           }}
           error={Boolean(errors.birth_year)}
-          slotProps={{ htmlInput: { inputMode: "numeric", autoComplete: "bday-year", style: { fontVariantNumeric: "tabular-nums" } } }}
+          slotProps={{ htmlInput: { inputMode: "numeric", autoComplete: "bday-year" } }}
           sx={{ width: 140, "& input": { minHeight: 23 } }}
         />
       </Row>
@@ -293,11 +284,10 @@ function ProfileForm({ profile, onSaved }: { profile: FinancialProfile; onSaved:
           </IconButton>
           <Typography
             aria-live="polite"
-            fontFamily={FONT_MONO}
-            fontSize={15}
+            fontSize={14}
             fontWeight={600}
             color={COLORS.ink}
-            sx={{ minWidth: 36, textAlign: "center", fontVariantNumeric: "tabular-nums" }}
+            sx={{ minWidth: 36, textAlign: "center" }}
           >
             {dependents}
           </Typography>
@@ -339,24 +329,12 @@ function ProfileForm({ profile, onSaved }: { profile: FinancialProfile; onSaved:
         </TextField>
       </Row>
 
-      <Row label="Comfort with ups and downs" labelId="fp-risk-label" helper={riskMeaning ?? "How much your long-term money can swing on the way."}>
-        <ToggleButtonGroup exclusive size="small" value={risk} onChange={(_, v: RiskComfort | null) => setRisk(v)} aria-labelledby="fp-risk-label" sx={toggleSx}>
-          {RISK.map((r) => (
-            <ToggleButton key={r.value} value={r.value}>
-              {r.label}
-            </ToggleButton>
-          ))}
-        </ToggleButtonGroup>
+      <Row label="Comfort with ups and downs" helper={RISK_MEANING[risk]}>
+        <Segmented label="Comfort with ups and downs" value={risk} options={RISK} onChange={setRisk} />
       </Row>
 
-      <Row label="Tax regime" labelId="fp-tax-label" helper="Only used for tax-saving tips.">
-        <ToggleButtonGroup exclusive size="small" value={tax} onChange={(_, v: TaxRegime | null) => setTax(v)} aria-labelledby="fp-tax-label" sx={toggleSx}>
-          {TAX.map((t) => (
-            <ToggleButton key={t.value} value={t.value}>
-              {t.label}
-            </ToggleButton>
-          ))}
-        </ToggleButtonGroup>
+      <Row label="Tax regime" helper="Only used for tax-saving tips.">
+        <Segmented label="Tax regime" value={tax} options={TAX} onChange={setTax} />
       </Row>
 
       <Row
@@ -376,7 +354,7 @@ function ProfileForm({ profile, onSaved }: { profile: FinancialProfile; onSaved:
           }}
           error={Boolean(errors.emergency_months_target)}
           slotProps={{
-            htmlInput: { inputMode: "numeric", style: { fontVariantNumeric: "tabular-nums" } },
+            htmlInput: { inputMode: "numeric" },
             input: { endAdornment: <InputAdornment position="end">months</InputAdornment> },
           }}
           sx={{ width: 150, "& input": { minHeight: 23 } }}
@@ -398,7 +376,6 @@ function ProfileForm({ profile, onSaved }: { profile: FinancialProfile; onSaved:
             clearError("monthly_income_override");
           }}
           error={Boolean(errors.monthly_income_override)}
-          slotProps={{ htmlInput: { style: { fontVariantNumeric: "tabular-nums" } } }}
           sx={{ width: "100%", maxWidth: 260, "& input": { minHeight: 23 } }}
         />
       </Row>

@@ -7,8 +7,10 @@ describe("formatINR", () => {
     expect(formatINR(12345678)).toBe("₹1,23,45,678");
   });
 
-  it("keeps up to 2 decimals and drops trailing zeros", () => {
-    expect(formatINR(1250.5)).toBe("₹1,250.5");
+  it("shows whole rupees or exactly two decimals, never one", () => {
+    expect(formatINR(1250.5)).toBe("₹1,250.50");
+    expect(formatINR(1250.05)).toBe("₹1,250.05");
+    expect(formatINR(1250)).toBe("₹1,250");
     expect(formatINR(99.999)).toBe("₹100");
   });
 
@@ -20,6 +22,7 @@ describe("formatINR", () => {
     expect(formatINR(2149, { sign: true })).toBe("+₹2,149");
     expect(formatINR(-2149, { sign: true })).toBe("−₹2,149");
     expect(formatINR(0, { sign: true })).toBe("₹0");
+    expect(formatINR(-0.001, { sign: true })).toBe("₹0");
   });
 
   it("formatRupees rounds to whole rupees for headline numbers", () => {

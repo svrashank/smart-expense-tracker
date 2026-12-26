@@ -3,9 +3,8 @@ import ArrowUpwardRoundedIcon from "@mui/icons-material/ArrowUpwardRounded";
 import ArrowDownwardRoundedIcon from "@mui/icons-material/ArrowDownwardRounded";
 import type { WhatIfResult } from "../../api/types";
 import { AnimatedNumber } from "../motion";
-import { statStripSx } from "../styles";
 import { formatINRCompact, formatRupees, formatRupeesSigned } from "../../lib/format";
-import { COLORS, FONT_MONO } from "../../theme";
+import { COLORS } from "../../theme";
 import { horizonLabel } from "./WhatIfDraft";
 
 // The compare strip: baseline → scenario for three numbers, with the difference
@@ -19,23 +18,23 @@ const signedMonths = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.a
 function Difference({ value, format, showScenario }: { value: number | null; format: (n: number) => string; showScenario: boolean }) {
   if (!showScenario || value === null) {
     return (
-      <Typography fontSize={12.5} color={COLORS.muted}>
+      <Typography fontSize={13} color={COLORS.muted}>
         {showScenario ? "Can't compare" : "Today's path"}
       </Typography>
     );
   }
   if (value === 0) {
     return (
-      <Typography fontSize={12.5} color={COLORS.muted}>
+      <Typography fontSize={13} color={COLORS.muted}>
         No change
       </Typography>
     );
   }
   const Icon = value > 0 ? ArrowUpwardRoundedIcon : ArrowDownwardRoundedIcon;
   return (
-    <Stack direction="row" alignItems="center" gap={0.25} sx={{ color: value > 0 ? COLORS.accent : COLORS.negative }}>
-      <Icon sx={{ fontSize: 13 }} aria-hidden />
-      <Typography fontSize={12.5} fontWeight={600} sx={{ fontVariantNumeric: "tabular-nums" }}>
+    <Stack direction="row" alignItems="center" gap={0.25} sx={{ color: value > 0 ? COLORS.positive : COLORS.negative }}>
+      <Icon sx={{ fontSize: 14 }} aria-hidden />
+      <Typography fontSize={13} fontWeight={600}>
         {format(value)}
       </Typography>
     </Stack>
@@ -69,19 +68,18 @@ function CompareStat({
         {label}
       </Typography>
       <Typography
-        fontFamily={FONT_MONO}
-        fontSize={{ xs: 16, md: 17 }}
+        fontSize={16}
         fontWeight={600}
         color={COLORS.ink}
         lineHeight={1.3}
         mt={0.5}
         mb={0.25}
-        sx={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}
+        sx={{ whiteSpace: "nowrap" }}
       >
         {showScenario && !same ? (
           <>
             {value(baseline)}
-            <Box component="span" sx={{ color: COLORS.faint, mx: 0.75 }} aria-label="to">
+            <Box component="span" sx={{ color: COLORS.muted, mx: 0.75 }} aria-label="to">
               →
             </Box>
             {value(scenario)}
@@ -90,7 +88,7 @@ function CompareStat({
           value(showScenario ? scenario : baseline)
         )}
         {unit && (
-          <Box component="span" sx={{ fontFamily: "inherit", fontSize: 13, fontWeight: 500, color: COLORS.muted, ml: 0.5 }}>
+          <Box component="span" sx={{ fontSize: 13, fontWeight: 500, color: COLORS.muted, ml: 0.5 }}>
             {unit}
           </Box>
         )}
@@ -103,7 +101,7 @@ function CompareStat({
 export default function WhatIfCompare({ result, showScenario }: { result: WhatIfResult; showScenario: boolean }) {
   const at = horizonLabel(result.horizon_months);
   return (
-    <Stack direction="row" sx={{ ...statStripSx, borderLeft: "none", pl: 0 }}>
+    <>
       <CompareStat
         label="Left each month"
         baseline={result.baseline.surplus_monthly}
@@ -129,6 +127,6 @@ export default function WhatIfCompare({ result, showScenario }: { result: WhatIf
         diffFormat={signedCompact}
         showScenario={showScenario}
       />
-    </Stack>
+    </>
   );
 }

@@ -17,12 +17,12 @@ function difference(goal: GoalRow, horizon: number): { text: string; color: stri
   const { baseline_date: before, scenario_date: after } = goal;
   const within = `Not within ${horizonLabel(horizon)}`;
   if (!after) return { text: within, color: COLORS.muted };
-  if (!before) return { text: `Now within ${horizonLabel(horizon)}`, color: COLORS.accent };
+  if (!before) return { text: `Now within ${horizonLabel(horizon)}`, color: COLORS.positive };
   const months = monthsBetween(parseDateKey(after), parseDateKey(before));
   if (months === 0) return { text: "Same month", color: COLORS.muted };
   const n = Math.abs(months);
   return months > 0
-    ? { text: `${n} month${n === 1 ? "" : "s"} sooner`, color: COLORS.accent }
+    ? { text: `${n} month${n === 1 ? "" : "s"} sooner`, color: COLORS.positive }
     : { text: `${n} month${n === 1 ? "" : "s"} later`, color: COLORS.negative };
 }
 
@@ -58,7 +58,7 @@ export default function WhatIfGoals({
 
   if (goals.length === 0) {
     return (
-      <Typography fontSize={13.5} color={COLORS.muted}>
+      <Typography fontSize={14} color={COLORS.muted}>
         No active goals yet. Add one on the Goals page to see how changes move its date.
       </Typography>
     );

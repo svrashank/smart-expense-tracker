@@ -10,12 +10,12 @@ export default function YearSwitcher({ year, onChange }: { year: number; onChang
     <Stack
       direction="row"
       alignItems="center"
-      sx={{ border: `1px solid ${COLORS.border}`, borderRadius: 1, background: COLORS.surface, height: 36.5 }}
+      sx={{ border: `1px solid ${COLORS.border}`, borderRadius: 1, background: COLORS.surface, height: 36 }}
     >
       <IconButton size="small" aria-label="Previous year" onClick={() => onChange(year - 1)} sx={{ color: COLORS.muted }}>
         <ChevronLeftRoundedIcon fontSize="small" />
       </IconButton>
-      <Typography fontSize={14} fontWeight={600} color={COLORS.ink} sx={{ minWidth: 118, textAlign: "center" }} aria-live="polite">
+      <Typography fontSize={14} fontWeight={600} color={COLORS.ink} sx={{ minWidth: 124, textAlign: "center" }} aria-live="polite">
         {year}
       </Typography>
       <IconButton

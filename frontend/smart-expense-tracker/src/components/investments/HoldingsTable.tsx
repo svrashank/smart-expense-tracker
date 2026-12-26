@@ -5,11 +5,12 @@ import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
 import RowMenu from "../RowMenu";
 import CategoryDot from "../CategoryDot";
+import Badge from "../Badge";
 import { tableSx } from "../styles";
 import { sumFigures, weightedXirr, type HoldingRow } from "./figures";
 import type { AssetClass } from "../../api/types";
 import { ASSET_CLASSES, ASSET_TYPES } from "../../lib/categories";
-import { formatDate, formatINR, formatPct } from "../../lib/format";
+import { formatDate, formatINR, formatPct, formatRupees, formatRupeesSigned } from "../../lib/format";
 import { DURATION, transition } from "../../lib/motion";
 import { COLORS } from "../../theme";
 
@@ -17,71 +18,41 @@ const units = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 4 });
 const instrumentLabel = new Map(ASSET_TYPES.map((a) => [a.type, a.label]));
 const ALL = "all";
 
-const chipSx = {
-  display: "inline-flex",
-  alignItems: "center",
-  height: 18,
-  px: 0.625,
-  borderRadius: "3px",
-  fontSize: 11,
-  fontWeight: 600,
-  lineHeight: 1,
-  whiteSpace: "nowrap",
-} as const;
+const gainColor = (n: number) => (n >= 0 ? COLORS.positive : COLORS.negative);
 
-function PlanChip({ plan }: { plan: HoldingRow["plan"] }) {
-  if (!plan) return null;
-  const regular = plan === "regular";
-  return (
-    <Tooltip title={regular ? "Regular plans pay a distributor commission, usually 0.5–1% a year." : "Direct plan: no distributor commission."}>
-      <Box
-        component="span"
-        tabIndex={0}
-        sx={{ ...chipSx, color: regular ? COLORS.warning : COLORS.accent, background: regular ? COLORS.warningSoft : COLORS.accentSoft }}
-      >
-        {regular ? "Regular" : "Direct"}
-      </Box>
-    </Tooltip>
-  );
-}
-
-function SourceBadge({ row }: { row: HoldingRow }) {
-  const imported = row.source === "import";
-  return (
-    <Tooltip title={imported ? "Units and price came from a statement import" : "Added by hand"}>
-      <Box component="span" tabIndex={0} sx={{ ...chipSx, color: COLORS.muted, background: COLORS.bg, border: `1px solid ${COLORS.border}` }}>
-        {imported ? "Imported" : "Manual"} · {formatDate(row.updated_at)}
-      </Box>
-    </Tooltip>
-  );
+// "Index · Kuvera · Direct plan · Imported 23 Dec". The date says how fresh the price is.
+function details(h: HoldingRow) {
+  const updated = `${h.source === "import" ? "Imported" : "Entered"} ${formatDate(h.updated_at)}`;
+  return [h.sub_category ?? instrumentLabel.get(h.asset_type), h.platform, h.symbol, h.plan === "direct" && "Direct plan", updated].filter(Boolean).join(" · ");
 }
 
 function Xirr({ value }: { value: number | null }) {
   if (value === null) {
     return (
       <Tooltip title="Needs the holding's purchase history. Import a CAS statement to get it.">
-        <Box component="span" tabIndex={0} color={COLORS.faint}>
+        <Box component="span" tabIndex={0} color={COLORS.muted}>
           —
         </Box>
       </Tooltip>
     );
   }
   return (
-    <Box component="span" color={value >= 0 ? COLORS.accent : COLORS.negative}>
+    <Box component="span" color={gainColor(value)}>
       {formatPct(value, { sign: true })}
     </Box>
   );
 }
 
-
 // Holdings grouped by asset class. Each group header shows its subtotal and can be
 // collapsed; platform and asset-class filters narrow the whole table.
 export default function HoldingsTable({
   rows,
+  classFor,
   onEdit,
   onDelete,
 }: {
   rows: HoldingRow[];
+  classFor: (id: number) => string | undefined; // tints the holding that was just saved
   onEdit: (row: HoldingRow) => void;
   onDelete: (row: HoldingRow) => void;
 }) {
@@ -169,7 +140,6 @@ export default function HoldingsTable({
                 const open = !collapsed.has(g.type);
                 const sub = sumFigures(g.items);
                 const xirr = weightedXirr(g.items);
-                const up = sub.gain >= 0;
                 return (
                   <Fragment key={g.type}>
                     <TableRow
@@ -192,13 +162,13 @@ export default function HoldingsTable({
                       <TableCell>
                         <Stack direction="row" alignItems="center" gap={1}>
                           <ExpandMoreRoundedIcon
-                            sx={{ fontSize: 18, color: COLORS.muted, ml: -0.5, transform: open ? "none" : "rotate(-90deg)", transition: transition("transform", DURATION.base) }}
+                            sx={{ fontSize: 16, color: COLORS.muted, ml: -0.5, transform: open ? "none" : "rotate(-90deg)", transition: transition("transform", DURATION.move) }}
                           />
                           <CategoryDot color={g.color} size={8} />
                           <Typography fontSize={14} fontWeight={600} color={COLORS.ink}>
                             {g.label}
                           </Typography>
-                          <Typography fontSize={12.5} color={COLORS.muted}>
+                          <Typography fontSize={13} color={COLORS.muted}>
                             {g.items.length}
                           </Typography>
                         </Stack>
@@ -207,65 +177,64 @@ export default function HoldingsTable({
                       <TableCell className="wide" />
                       <TableCell className="wide" />
                       <TableCell className="num" sx={{ fontWeight: 600, color: COLORS.ink }}>
-                        {formatINR(Math.round(sub.value))}
-                        <Box fontSize={12} fontWeight={400} color={up ? COLORS.accent : COLORS.negative} sx={{ display: { md: "none" } }}>
+                        {formatRupees(sub.value)}
+                        <Box fontSize={12} fontWeight={400} color={gainColor(sub.gain)} sx={{ display: { md: "none" } }}>
                           {formatPct(sub.gainPct, { sign: true })}
                         </Box>
                       </TableCell>
-                      <TableCell className="num wide" sx={{ color: up ? COLORS.accent : COLORS.negative }}>
-                        <Box fontWeight={600}>{formatINR(Math.round(sub.gain), { sign: true })}</Box>
+                      <TableCell className="num wide" sx={{ color: gainColor(sub.gain) }}>
+                        <Box fontWeight={600}>{formatRupeesSigned(sub.gain)}</Box>
                         <Box fontSize={12}>{formatPct(sub.gainPct, { sign: true })}</Box>
                       </TableCell>
                       <TableCell className="num wide">{xirr.xirr !== null ? <Xirr value={Math.round(xirr.xirr * 10) / 10} /> : ""}</TableCell>
                       <TableCell padding="none" />
                     </TableRow>
                     {open &&
-                      g.items.map((h) => {
-                        const gainUp = h.gain >= 0;
-                        const meta = [h.sub_category ?? instrumentLabel.get(h.asset_type), h.platform, h.symbol].filter(Boolean).join(" · ");
-                        return (
-                          <TableRow key={h.id} hover onClick={() => onEdit(h)} sx={{ cursor: "pointer" }}>
-                            <TableCell>
-                              <Typography fontWeight={600} fontSize={14.5} color={COLORS.ink}>
-                                {h.name}
+                      g.items.map((h) => (
+                        <TableRow key={h.id} className={classFor(h.id)} hover onClick={() => onEdit(h)} sx={{ cursor: "pointer" }}>
+                          <TableCell>
+                            <Typography fontWeight={600} fontSize={14} color={COLORS.ink}>
+                              {h.name}
+                            </Typography>
+                            <Stack direction="row" alignItems="center" gap={0.75} mt={0.5} flexWrap="wrap" rowGap={0.5}>
+                              <Typography fontSize={13} color={COLORS.muted}>
+                                {details(h)}
                               </Typography>
-                              <Stack direction="row" alignItems="center" gap={0.75} mt={0.5} flexWrap="wrap" rowGap={0.5}>
-                                <Typography fontSize={12.5} color={COLORS.muted}>
-                                  {meta}
-                                </Typography>
-                                <PlanChip plan={h.plan} />
-                                <SourceBadge row={h} />
-                              </Stack>
-                            </TableCell>
-                            <TableCell className="num wide">{units.format(h.units)}</TableCell>
-                            <TableCell className="num wide">{formatINR(h.avg_buy_price)}</TableCell>
-                            <TableCell className="num wide">{formatINR(h.current_price)}</TableCell>
-                            <TableCell className="num" sx={{ fontWeight: 600, color: COLORS.ink }}>
-                              {formatINR(Math.round(h.value))}
-                              {/* Phones drop the Returns column, so the % rides under the value. */}
-                              <Box fontSize={12} fontWeight={400} color={gainUp ? COLORS.accent : COLORS.negative} sx={{ display: { md: "none" } }}>
-                                {formatPct(h.gainPct, { sign: true })}
-                              </Box>
-                            </TableCell>
-                            <TableCell className="num wide" sx={{ color: gainUp ? COLORS.accent : COLORS.negative }}>
-                              <Box fontWeight={600}>{formatINR(Math.round(h.gain), { sign: true })}</Box>
-                              <Box fontSize={12}>{formatPct(h.gainPct, { sign: true })}</Box>
-                            </TableCell>
-                            <TableCell className="num wide">
-                              <Xirr value={h.xirr} />
-                            </TableCell>
-                            <TableCell padding="none" onClick={(e) => e.stopPropagation()}>
-                              <RowMenu
-                                label={`Actions for ${h.name}`}
-                                items={[
-                                  { label: "Edit", icon: <EditOutlinedIcon />, onClick: () => onEdit(h) },
-                                  { label: "Delete", icon: <DeleteOutlineRoundedIcon />, onClick: () => onDelete(h), danger: true },
-                                ]}
-                              />
-                            </TableCell>
-                          </TableRow>
-                        );
-                      })}
+                              {h.plan === "regular" && (
+                                <Badge tone="warning" tip="Regular plans pay a distributor commission, usually 0.5–1% a year.">
+                                  Regular plan
+                                </Badge>
+                              )}
+                            </Stack>
+                          </TableCell>
+                          <TableCell className="num wide">{units.format(h.units)}</TableCell>
+                          <TableCell className="num wide">{formatINR(h.avg_buy_price)}</TableCell>
+                          <TableCell className="num wide">{formatINR(h.current_price)}</TableCell>
+                          <TableCell className="num" sx={{ fontWeight: 600, color: COLORS.ink }}>
+                            {formatRupees(h.value)}
+                            {/* Phones drop the Returns column, so the % rides under the value. */}
+                            <Box fontSize={12} fontWeight={400} color={gainColor(h.gain)} sx={{ display: { md: "none" } }}>
+                              {formatPct(h.gainPct, { sign: true })}
+                            </Box>
+                          </TableCell>
+                          <TableCell className="num wide" sx={{ color: gainColor(h.gain) }}>
+                            <Box fontWeight={600}>{formatRupeesSigned(h.gain)}</Box>
+                            <Box fontSize={12}>{formatPct(h.gainPct, { sign: true })}</Box>
+                          </TableCell>
+                          <TableCell className="num wide">
+                            <Xirr value={h.xirr} />
+                          </TableCell>
+                          <TableCell padding="none" onClick={(e) => e.stopPropagation()}>
+                            <RowMenu
+                              label={`Actions for ${h.name}`}
+                              items={[
+                                { label: "Edit", icon: <EditOutlinedIcon />, onClick: () => onEdit(h) },
+                                { label: "Delete", icon: <DeleteOutlineRoundedIcon />, onClick: () => onDelete(h), danger: true },
+                              ]}
+                            />
+                          </TableCell>
+                        </TableRow>
+                      ))}
                   </Fragment>
                 );
               })}
